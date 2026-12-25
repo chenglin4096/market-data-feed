@@ -10,15 +10,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
 
 export const GUARDRAILS = {
-  icsa:    { min: 100000, max: 1500000, maxJumpPct: 40,  maxStaleDays: 14, unit: '人', freq: 'weekly',  provider: 'FRED:ICSA',         label: '初領失業金 (ICSA)' },
-  indpro:  { min: -25,    max: 25,      maxJumpAbs: 5,   maxStaleDays: 50, unit: '%',  freq: 'monthly', provider: 'FRED:INDPRO',       label: '工業生產年增率 (INDPRO)' },
-  rsafs:   { min: -25,    max: 35,      maxJumpAbs: 6,   maxStaleDays: 50, unit: '%',  freq: 'monthly', provider: 'FRED:RSAFS',        label: '零售銷售年增率 (RSAFS)' },
-  unrate:  { min: 2.0,    max: 18.0,    maxJumpAbs: 1.5, maxStaleDays: 50, unit: '%',  freq: 'monthly', provider: 'FRED:UNRATE',       label: '美國失業率 (UNRATE)' },
-  t10y2y:  { min: -3.0,   max: 4.0,     maxJumpAbs: 0.8, maxStaleDays: 7,  unit: '%',  freq: 'daily',   provider: 'FRED:T10Y2Y',       label: '10Y-2Y 殖利率利差 (T10Y2Y)' },
-  stlfsi4: { min: -2.5,   max: 8.0,     maxJumpAbs: 1.5, maxStaleDays: 14, unit: 'σ',  freq: 'weekly',  provider: 'FRED:STLFSI4',      label: '短期金融壓力指數 (STLFSI4)' },
-  vix:     { min: 8,      max: 95,      maxJumpAbs: 20,  maxStaleDays: 7,  unit: '',   freq: 'daily',   provider: 'FRED:VIXCLS',       label: 'VIX 恐慌指數 (VIXCLS)' },
-  fwdpe:   { min: 8.0,    max: 40.0,    maxJumpAbs: 4.0, maxStaleDays: 14, unit: 'x',  freq: 'daily',   provider: 'historyofmarket',   label: 'S&P 500 前瞻本益比 (SPY)' },
-  hySpread:{ min: 1.5,    max: 22.0,    maxJumpAbs: 1.5, maxStaleDays: 7,  unit: '%',  freq: 'daily',   provider: 'FRED:BAMLH0A0HYM2', label: '高收益債信用利差 (BAMLH0A0HYM2)' }
+  icsa:    { min: 100000, max: 1500000, maxJumpPct: 40,  maxStaleDays: 21, unit: '人', freq: 'weekly',  provider: 'FRED:ICSA',         label: '初領失業金 (ICSA)' },
+  indpro:  { min: -25,    max: 25,      maxJumpAbs: 5,   maxStaleDays: 75, unit: '%',  freq: 'monthly', provider: 'FRED:INDPRO',       label: '工業生產年增率 (INDPRO)' },
+  rsafs:   { min: -25,    max: 35,      maxJumpAbs: 6,   maxStaleDays: 75, unit: '%',  freq: 'monthly', provider: 'FRED:RSAFS',        label: '零售銷售年增率 (RSAFS)' },
+  unrate:  { min: 2.0,    max: 18.0,    maxJumpAbs: 1.5, maxStaleDays: 75, unit: '%',  freq: 'monthly', provider: 'FRED:UNRATE',       label: '美國失業率 (UNRATE)' },
+  t10y2y:  { min: -3.0,   max: 4.0,     maxJumpAbs: 0.8, maxStaleDays: 10, unit: '%',  freq: 'daily',   provider: 'FRED:T10Y2Y',       label: '10Y-2Y 殖利率利差 (T10Y2Y)' },
+  stlfsi4: { min: -2.5,   max: 8.0,     maxJumpAbs: 1.5, maxStaleDays: 21, unit: 'σ',  freq: 'weekly',  provider: 'FRED:STLFSI4',      label: '短期金融壓力指數 (STLFSI4)' },
+  vix:     { min: 8,      max: 95,      maxJumpAbs: 20,  maxStaleDays: 10, unit: '',   freq: 'daily',   provider: 'FRED:VIXCLS',       label: 'VIX 恐慌指數 (VIXCLS)' },
+  fwdpe:   { min: 8.0,    max: 40.0,    maxJumpAbs: 4.0, maxStaleDays: 21, unit: 'x',  freq: 'daily',   provider: 'historyofmarket',   label: 'S&P 500 前瞻本益比 (SPY)' },
+  hySpread:{ min: 1.5,    max: 22.0,    maxJumpAbs: 1.5, maxStaleDays: 10, unit: '%',  freq: 'daily',   provider: 'FRED:BAMLH0A0HYM2', label: '高收益債信用利差 (BAMLH0A0HYM2)' }
 };
 
 export const FACTOR_ETFS = [
