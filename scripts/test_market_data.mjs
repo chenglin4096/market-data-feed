@@ -121,6 +121,16 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
   const peLatest = extractForwardPePoints({ 'sp500/forward-pe': { value: 17.41, date: '2026-12-21' } });
   assert.equal(peLatest.length, 1);
   assert.equal(peLatest[0].value, 17.41);
+
+  // 多序列時必須挑選日期最新的 Forward/Daily 序列，且排除 trailing
+  const peMulti = extractForwardPePoints({
+    history: [{ date: '2026-08-05', value: 20.12 }],
+    trailing: [{ date: '2026-12-25', value: 26.50 }],
+    daily_forward: [{ date: '2026-12-24', value: 17.40 }]
+  });
+  assert.equal(peMulti.length, 1);
+  assert.equal(peMulti[0].date, '2026-12-24');
+  assert.equal(peMulti[0].value, 17.4);
 }
 
 // 7. 驗證輸出 JSON 符合 schema 且僅含公開欄位（無任何個人帳務鍵名）
