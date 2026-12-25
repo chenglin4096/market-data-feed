@@ -11,7 +11,9 @@ import {
   aggregateMonthlyMaxWithLatest,
   validateIndicatorValue,
   computeMaxInLastDays,
-  alignAndComputeExcessReturns
+  alignAndComputeExcessReturns,
+  parseFredCsv,
+  extractForwardPePoints
 } from './update_market_data.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -104,7 +106,24 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
   assert.equal(aligned.etfs.find(e => e.symbol === 'SCHD').status, 'error');
 }
 
-// 6. 驗證輸出 JSON 符合 schema 且僅含公開欄位（無任何個人帳務鍵名）
+// 6. FRED CSV 解析與 Forward P/E 多格式解析
+{
+  const csv = 'observation_date,VIXCLS\n2026-12-23,15.80\n2026-12-24,15.10\n2026-12-25,.\n';
+  const parsed = parseFredCsv(csv);
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0].date, '2026-12-24');
+  assert.equal(parsed[0].value, '15.10');
+
+  const peTuple = extractForwardPePoints({ series: { forward: [['2026-11-20', 18.2], ['2026-12-21', 17.41]] } });
+  assert.equal(peTuple.length, 2);
+  assert.equal(peTuple[1].value, 17.41);
+
+  const peLatest = extractForwardPePoints({ 'sp500/forward-pe': { value: 17.41, date: '2026-12-21' } });
+  assert.equal(peLatest.length, 1);
+  assert.equal(peLatest[0].value, 17.41);
+}
+
+// 7. 驗證輸出 JSON 符合 schema 且僅含公開欄位（無任何個人帳務鍵名）
 {
   const raw = await fs.readFile(DATA_PATH, 'utf8');
   const json = JSON.parse(raw);
