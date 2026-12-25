@@ -122,15 +122,25 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
   assert.equal(peLatest.length, 1);
   assert.equal(peLatest[0].value, 17.41);
 
-  // 多序列時必須挑選日期最新的 Forward/Daily 序列，且排除 trailing
+  // 多序列時必須合併較舊歷史與較新 Forward/Daily 序列，重疊日以較新序列為準，且排除 trailing
   const peMulti = extractForwardPePoints({
-    history: [{ date: '2026-08-05', value: 20.12 }],
+    history: [
+      { date: '2026-01-15', value: 22.10 },
+      { date: '2026-08-05', value: 20.12 }
+    ],
     trailing: [{ date: '2026-12-25', value: 26.50 }],
-    daily_forward: [{ date: '2026-12-24', value: 17.40 }]
+    daily_forward: [
+      { date: '2026-08-05', value: 19.30 },
+      { date: '2026-12-24', value: 17.40 }
+    ]
   });
-  assert.equal(peMulti.length, 1);
-  assert.equal(peMulti[0].date, '2026-12-24');
-  assert.equal(peMulti[0].value, 17.4);
+  assert.equal(peMulti.length, 3);
+  assert.equal(peMulti[0].date, '2026-01-15');
+  assert.equal(peMulti[0].value, 22.1);
+  assert.equal(peMulti[1].date, '2026-08-05');
+  assert.equal(peMulti[1].value, 19.3);
+  assert.equal(peMulti[2].date, '2026-12-24');
+  assert.equal(peMulti[2].value, 17.4);
 }
 
 // 7. 驗證輸出 JSON 符合 schema 且僅含公開欄位（無任何個人帳務鍵名）
