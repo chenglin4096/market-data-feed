@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-25T08:00:00Z",
+  "source": "seed-verified-2026-12",
+  "publicDataOnly": true,
+  "indicators": {
+    "icsa": {
+      "value": 181000,
+      "date": "2026-12-12",
+      "unit": "人",
+      "freq": "weekly",
+      "provider": "FRED:ICSA",
+      "status": "ok",
+      "history": [
+        { "date": "2026-01", "value": 210000 },
+        { "date": "2026-02", "value": 230000 },
+        { "date": "2026-03", "value": 213000 },
+        { "date": "2026-04", "value": 218000 },
+        { "date": "2026-05", "value": 225000 },
+        { "date": "2026-06", "value": 230000 },
+        { "date": "2026-07", "value": 217000 },
+        { "date": "2026-08", "value": 212000 },
+        { "date": "2026-09", "value": 206000 },
+        { "date": "2026-10", "value": 199000 },
+        { "date": "2026-11", "value": 202000 },
+        { "date": "2026-12", "value": 181000 }
+      ],
+      "error": null
+    },
+    "indpro": {
+      "value": 1.84,
+      "date": "2026-11-01",
+      "unit": "%",
+      "freq": "monthly",
+      "provider": "FRED:INDPRO",
+      "status": "ok",
+      "history": [
+        { "date": "2025-12", "value": 0.27 },
+        { "date": "2026-01", "value": 0.03 },
+        { "date": "2026-02", "value": 0.18 },
+        { "date": "2026-03", "value": 0.34 },
+        { "date": "2026-04", "value": 0.5 },
+        { "date": "2026-05", "value": 0.65 },
+        { "date": "2026-06", "value": 0.81 },
+        { "date": "2026-07", "value": 0.96 },
+        { "date": "2026-08", "value": 1.26 },
+        { "date": "2026-09", "value": 1.55 },
+        { "date": "2026-10", "value": 1.83 },
+        { "date": "2026-11", "value": 1.84 }
+      ],
+      "error": null
+    },
+    "rsafs": {
+      "value": 6.25,
+      "date": "2026-11-01",
+      "unit": "%",
+      "freq": "monthly",
+      "provider": "FRED:RSAFS",
+      "status": "ok",
+      "history": [
+        { "date": "2025-12", "value": 2.1 },
+        { "date": "2026-01", "value": 2.2 },
+        { "date": "2026-02", "value": 3.55 },
+        { "date": "2026-03", "value": 3.6 },
+        { "date": "2026-04", "value": 4.1 },
+        { "date": "2026-05", "value": 6.7 },
+        { "date": "2026-06", "value": 5.85 },
+        { "date": "2026-07", "value": 4.55 },
+        { "date": "2026-08", "value": 5.7 },
+        { "date": "2026-09", "value": 6.55 },
+        { "date": "2026-10", "value": 6.9 },
+        { "date": "2026-11", "value": 6.25 }
+      ],
+      "error": null
+    },
+    "unrate": {
+      "value": 4.0,
+      "date": "2026-11-01",
+      "unit": "%",
+      "freq": "monthly",
+      "provider": "FRED:UNRATE",
+      "status": "ok",
+      "history": [
+        { "date": "2025-12", "value": 4.4 },
+        { "date": "2026-01", "value": 4.3 },
+        { "date": "2026-02", "value": 4.4 },
+        { "date": "2026-03", "value": 4.3 },
+        { "date": "2026-04", "value": 4.3 },
+        { "date": "2026-05", "value": 4.3 },
+        { "date": "2026-06", "value": 4.2 },
+        { "date": "2026-07", "value": 4.1 },
+        { "date": "2026-08", "value": 4.1 },
+        { "date": "2026-09", "value": 4.2 },
+        { "date": "2026-10", "value": 4.1 },
+        { "date": "2026-11", "value": 4.0 }
+      ],
+      "error": null
+    },
+    "t10y2y": {
+      "value": 0.16,
+      "date": "2026-12-21",
+      "unit": "%",
+      "freq": "daily",
+      "provider": "FRED:T10Y2Y",
+      "status": "ok",
+      "history": [
+        { "date": "2026-01", "value": 0.73 },
+        { "date": "2026-02", "value": 0.73 },
+        { "date": "2026-03", "value": 0.6 },
+        { "date": "2026-04", "value": 0.57 },
+        { "date": "2026-05", "value": 0.54 },
+        { "date": "2026-06", "value": 0.48 },
+        { "date": "2026-07", "value": 0.42 },
+        { "date": "2026-08", "value": 0.53 },
+        { "date": "2026-09", "value": 0.43 },
+        { "date": "2026-10", "value": 0.51 },
+        { "date": "2026-11", "value": 0.39 },
+        { "date": "2026-12", "value": 0.16 }
+      ],
+      "error": null
+    },
+    "stlfsi4": {
+      "value": -0.24,
+      "date": "2026-12-18",
+      "unit": "σ",
+      "freq": "weekly",
+      "provider": "FRED:STLFSI4",
+      "status": "ok",
+      "history": [
+        { "date": "2026-01", "value": -0.55 },
+        { "date": "2026-02", "value": -0.48 },
+        { "date": "2026-03", "value": -0.18 },
+        { "date": "2026-04", "value": -0.23 },
+        { "date": "2026-05", "value": -0.67 },
+        { "date": "2026-06", "value": -0.64 },
+        { "date": "2026-07", "value": -0.7 },
+        { "date": "2026-08", "value": -0.51 },
+        { "date": "2026-09", "value": -0.7 },
+        { "date": "2026-10", "value": -0.47 },
+        { "date": "2026-11", "value": -0.08 },
+        { "date": "2026-12", "value": -0.24 }
+      ],
+      "error": null
+    },
+    "vix": {
+      "value": 15.8,
+      "date": "2026-12-18",
+      "max3m": 35.89,
+      "unit": "",
+      "freq": "daily",
+      "provider": "FRED:VIXCLS",
+      "status": "ok",
+      "history": [
+        { "date": "2026-01", "value": 20.1 },
+        { "date": "2026-02", "value": 21.9 },
+        { "date": "2026-03", "value": 31.05 },
+        { "date": "2026-04", "value": 25.9 },
+        { "date": "2026-05", "value": 19.5 },
+        { "date": "2026-06", "value": 22.22 },
+        { "date": "2026-07", "value": 19.6 },
+        { "date": "2026-08", "value": 20.8 },
+        { "date": "2026-09", "value": 17.8 },
+        { "date": "2026-10", "value": 20.1 },
+        { "date": "2026-11", "value": 35.89 },
+        { "date": "2026-12", "value": 15.8 }
+      ],
+      "error": null
+    },
+    "fwdpe": {
+      "value": 17.41,
+      "date": "2026-12-21",
+      "unit": "x",
+      "freq": "daily",
+      "provider": "historyofmarket",
+      "status": "ok",
+      "history": [
+        { "date": "2026-01", "value": 22.25 },
+        { "date": "2026-02", "value": 22.1 },
+        { "date": "2026-03", "value": 19.72 },
+        { "date": "2026-04", "value": 20.25 },
+        { "date": "2026-05", "value": 20.88 },
+        { "date": "2026-06", "value": 20.55 },
+        { "date": "2026-07", "value": 20.18 },
+        { "date": "2026-08", "value": 19.78 },
+        { "date": "2026-09", "value": 19.4 },
+        { "date": "2026-10", "value": 18.8 },
+        { "date": "2026-11", "value": 18.22 },
+        { "date": "2026-12", "value": 17.41 }
+      ],
+      "error": null
+    }
+  },
+  "cycleRotation": {
+    "asOfDate": "2026-12-24",
+    "baseDate3m": "2026-09-24",
+    "baseDate6m": "2026-06-24",
+    "priceBasis": "adjclose",
+    "hySpread": {
+      "value": 2.95,
+      "prev": 3.05,
+      "date": "2026-12-18",
+      "status": "ok",
+      "error": null
+    },
+    "etfs": [
+      { "symbol": "IVE",  "factor": "Value",    "zh": "價值因子",   "phase": "Recovery",    "ex3m": 1.4,  "ex6m": 2.1,  "status": "ok" },
+      { "symbol": "IWM",  "factor": "Size",     "zh": "小型股因子", "phase": "Recovery",    "ex3m": 0.8,  "ex6m": 1.5,  "status": "ok" },
+      { "symbol": "MTUM", "factor": "Momentum", "zh": "動能因子",   "phase": "Expansion",   "ex3m": 2.6,  "ex6m": 4.8,  "status": "ok" },
+      { "symbol": "QUAL", "factor": "Quality",  "zh": "品質因子",   "phase": "Slowdown",    "ex3m": 0.9,  "ex6m": 1.2,  "status": "ok" },
+      { "symbol": "USMV", "factor": "Low Vol.", "zh": "低波動因子", "phase": "Slowdown",    "ex3m": -1.1, "ex6m": -2.0, "status": "ok" },
+      { "symbol": "SCHD", "factor": "Yield",    "zh": "高股息因子", "phase": "Contraction", "ex3m": -0.6, "ex6m": -1.4, "status": "ok" }
+    ]
+  },
+  "health": {
+    "okCount": 8,
+    "totalCount": 8,
+    "warnings": []
+  }
+}
