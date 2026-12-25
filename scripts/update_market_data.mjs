@@ -1,0 +1,455 @@
+/**
+ * 公開總經指標與美股因子 ETF 自動抓取腳本（零外部相依，純 Node.js 20+）
+ * 嚴格原則：僅處理公開總經數據與公開 ETF 歷史收盤價，絕不包含任何個人帳務或隱私資訊。
+ */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const OUT_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
+
+export const GUARDRAILS = {
+  icsa:    { min: 100000, max: 1500000, maxJumpPct: 40,  maxStaleDays: 14, unit: '人', freq: 'weekly',  provider: 'FRED:ICSA',         label: '初領失業金 (ICSA)' },
+  indpro:  { min: -25,    max: 25,      maxJumpAbs: 5,   maxStaleDays: 50, unit: '%',  freq: 'monthly', provider: 'FRED:INDPRO',       label: '工業生產年增率 (INDPRO)' },
+  rsafs:   { min: -25,    max: 35,      maxJumpAbs: 6,   maxStaleDays: 50, unit: '%',  freq: 'monthly', provider: 'FRED:RSAFS',        label: '零售銷售年增率 (RSAFS)' },
+  unrate:  { min: 2.0,    max: 18.0,    maxJumpAbs: 1.5, maxStaleDays: 50, unit: '%',  freq: 'monthly', provider: 'FRED:UNRATE',       label: '美國失業率 (UNRATE)' },
+  t10y2y:  { min: -3.0,   max: 4.0,     maxJumpAbs: 0.8, maxStaleDays: 7,  unit: '%',  freq: 'daily',   provider: 'FRED:T10Y2Y',       label: '10Y-2Y 殖利率利差 (T10Y2Y)' },
+  stlfsi4: { min: -2.5,   max: 8.0,     maxJumpAbs: 1.5, maxStaleDays: 14, unit: 'σ',  freq: 'weekly',  provider: 'FRED:STLFSI4',      label: '短期金融壓力指數 (STLFSI4)' },
+  vix:     { min: 8,      max: 95,      maxJumpAbs: 20,  maxStaleDays: 7,  unit: '',   freq: 'daily',   provider: 'FRED:VIXCLS',       label: 'VIX 恐慌指數 (VIXCLS)' },
+  fwdpe:   { min: 8.0,    max: 40.0,    maxJumpAbs: 4.0, maxStaleDays: 14, unit: 'x',  freq: 'daily',   provider: 'historyofmarket',   label: 'S&P 500 前瞻本益比 (SPY)' },
+  hySpread:{ min: 1.5,    max: 22.0,    maxJumpAbs: 1.5, maxStaleDays: 7,  unit: '%',  freq: 'daily',   provider: 'FRED:BAMLH0A0HYM2', label: '高收益債信用利差 (BAMLH0A0HYM2)' }
+};
+
+export const FACTOR_ETFS = [
+  { symbol: 'IVE',  factor: 'Value',    zh: '價值因子',   phase: 'Recovery' },
+  { symbol: 'IWM',  factor: 'Size',     zh: '小型股因子', phase: 'Recovery' },
+  { symbol: 'MTUM', factor: 'Momentum', zh: '動能因子',   phase: 'Expansion' },
+  { symbol: 'QUAL', factor: 'Quality',  zh: '品質因子',   phase: 'Slowdown' },
+  { symbol: 'USMV', factor: 'Low Vol.', zh: '低波動因子', phase: 'Slowdown' },
+  { symbol: 'SCHD', factor: 'Yield',    zh: '高股息因子', phase: 'Contraction' }
+];
+
+export function filterValidObs(rawObs) {
+  if (!Array.isArray(rawObs)) return [];
+  return rawObs
+    .map(o => ({ date: String(o?.date || '').slice(0, 10), rawValue: o?.value }))
+    .filter(o => /^\d{4}-\d{2}-\d{2}$/.test(o.date) && o.rawValue !== '.' && Number.isFinite(Number.parseFloat(o.rawValue)))
+    .map(o => ({ date: o.date, value: Number.parseFloat(o.rawValue) }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export function calcStrictYoYSeries(rawObs) {
+  const validDesc = filterValidObs(rawObs);
+  const byYm = new Map();
+  for (const o of validDesc) {
+    const ym = o.date.slice(0, 7);
+    if (!byYm.has(ym)) byYm.set(ym, o);
+  }
+  const monthsAsc = Array.from(byYm.keys()).sort((a, b) => a.localeCompare(b));
+  const yoyAsc = [];
+  for (const ym of monthsAsc) {
+    const prevYm = `${Number.parseInt(ym.slice(0, 4), 10) - 1}-${ym.slice(5, 7)}`;
+    const cur = byYm.get(ym);
+    const prev = byYm.get(prevYm);
+    if (cur && prev && prev.value > 0) {
+      yoyAsc.push({
+        date: cur.date,
+        ym,
+        value: Number((((cur.value / prev.value) - 1) * 100).toFixed(2))
+      });
+    }
+  }
+  return yoyAsc;
+}
+
+export function aggregateMonthlyMaxWithLatest(rawObs, maxMonths = 18) {
+  const validAsc = filterValidObs(rawObs).reverse();
+  if (validAsc.length === 0) return [];
+  const latestYm = validAsc[validAsc.length - 1].date.slice(0, 7);
+  const byYm = new Map();
+  for (const o of validAsc) {
+    const ym = o.date.slice(0, 7);
+    if (ym === latestYm) {
+      byYm.set(ym, { date: ym, value: Number(o.value.toFixed(4)) }); // 最新月保留最後實測值
+    } else if (!byYm.has(ym) || o.value > byYm.get(ym).value) {
+      byYm.set(ym, { date: ym, value: Number(o.value.toFixed(4)) }); // 歷史月取當月最大值
+    }
+  }
+  return Array.from(byYm.values())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-maxMonths);
+}
+
+export function aggregateMonthlyLatest(rawObs, maxMonths = 18) {
+  const validAsc = filterValidObs(rawObs).reverse();
+  const byYm = new Map();
+  for (const o of validAsc) {
+    const ym = o.date.slice(0, 7);
+    byYm.set(ym, { date: ym, value: Number(o.value.toFixed(4)) });
+  }
+  return Array.from(byYm.values())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-maxMonths);
+}
+
+export function daysBetween(dateStr, refDate = new Date()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))) return 9999;
+  const t = Date.parse(`${dateStr}T00:00:00Z`);
+  const now = Date.UTC(refDate.getUTCFullYear(), refDate.getUTCMonth(), refDate.getUTCDate());
+  return Math.max(0, Math.round((now - t) / 86400000));
+}
+
+export function validateIndicatorValue(key, value, prevValue = null, dateStr = null, refDate = new Date()) {
+  const rule = GUARDRAILS[key];
+  if (!rule) return { ok: false, status: 'error', reason: `未知指標 ${key}` };
+  if (!Number.isFinite(value)) return { ok: false, status: 'blocked', reason: '非有效數值' };
+  if (value < rule.min || value > rule.max) {
+    return {
+      ok: false,
+      status: 'blocked',
+      reason: `超出合理區間 [${rule.min}, ${rule.max}]，收到 ${value}`
+    };
+  }
+  const warnings = [];
+  if (Number.isFinite(prevValue) && prevValue !== 0) {
+    if (rule.maxJumpAbs !== undefined && Math.abs(value - prevValue) > rule.maxJumpAbs) {
+      warnings.push(`單期跳動較大（${prevValue} → ${value}）`);
+    }
+    if (rule.maxJumpPct !== undefined && Math.abs((value - prevValue) / prevValue) * 100 > rule.maxJumpPct) {
+      warnings.push(`單期變動逾 ±${rule.maxJumpPct}%（${prevValue} → ${value}）`);
+    }
+  }
+  const ageDays = dateStr ? daysBetween(dateStr, refDate) : null;
+  if (ageDays !== null && ageDays > rule.maxStaleDays) {
+    return { ok: true, status: 'stale', reason: `資料已逾期 ${ageDays} 天`, ageDays, warnings };
+  }
+  return { ok: true, status: 'ok', reason: null, ageDays, warnings };
+}
+
+export function computeMaxInLastDays(rawObs, days = 90) {
+  const validDesc = filterValidObs(rawObs);
+  if (validDesc.length === 0) return null;
+  const latestMs = Date.parse(`${validDesc[0].date}T00:00:00Z`);
+  const cutoffMs = latestMs - days * 86400000;
+  const vals = validDesc
+    .filter(o => Date.parse(`${o.date}T00:00:00Z`) >= cutoffMs)
+    .map(o => o.value);
+  return vals.length > 0 ? Number(Math.max(...vals).toFixed(2)) : null;
+}
+
+export function alignAndComputeExcessReturns(spyRows, etfRowsMap) {
+  const toMap = (rows) => {
+    const m = new Map();
+    for (const r of (rows || [])) {
+      const dt = String(r?.date || '').slice(0, 10);
+      const px = Number(r?.close);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dt) && Number.isFinite(px) && px > 0) m.set(dt, px);
+    }
+    return m;
+  };
+  const spyMap = toMap(spyRows);
+  const etfMaps = FACTOR_ETFS.map(e => ({ meta: e, map: toMap(etfRowsMap[e.symbol]) }));
+
+  const validMaps = etfMaps.filter(x => x.map.size >= 100);
+  if (spyMap.size < 100 || validMaps.length === 0) return null;
+
+  // 找出所有有效 ETF 與 SPY 共同擁有的交易日（降冪）
+  const commonDates = Array.from(spyMap.keys())
+    .filter(d => validMaps.every(x => x.map.has(d)))
+    .sort((a, b) => b.localeCompare(a));
+
+  if (commonDates.length < 2) return null;
+  const asOfDate = commonDates[0];
+
+  const findDateMonthsAgo = (monthsAgo) => {
+    const d = new Date(`${asOfDate}T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() - monthsAgo);
+    const target = d.toISOString().slice(0, 10);
+    return commonDates.find(dt => dt <= target) || null;
+  };
+
+  const baseDate3m = findDateMonthsAgo(3);
+  const baseDate6m = findDateMonthsAgo(6);
+  if (!baseDate3m || !baseDate6m) return null;
+
+  const spyEnd = spyMap.get(asOfDate);
+  const spy3m = (spyEnd / spyMap.get(baseDate3m) - 1) * 100;
+  const spy6m = (spyEnd / spyMap.get(baseDate6m) - 1) * 100;
+
+  const etfs = etfMaps.map(({ meta, map }) => {
+    if (!map.has(asOfDate) || !map.has(baseDate3m) || !map.has(baseDate6m)) {
+      return { ...meta, ex3m: null, ex6m: null, status: 'error' };
+    }
+    const end = map.get(asOfDate);
+    const r3 = (end / map.get(baseDate3m) - 1) * 100;
+    const r6 = (end / map.get(baseDate6m) - 1) * 100;
+    return {
+      ...meta,
+      ex3m: Number((r3 - spy3m).toFixed(2)),
+      ex6m: Number((r6 - spy6m).toFixed(2)),
+      status: 'ok'
+    };
+  });
+
+  return { asOfDate, baseDate3m, baseDate6m, priceBasis: 'adjclose', etfs };
+}
+
+async function fetchJsonWithTimeout(url, timeoutMs = 12000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'market-data-feed/1.0 (+public-macro-only)' },
+      signal: ctrl.signal
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchFred(seriesId, apiKey, limit = 120) {
+  const url = `https://api.stlouisfed.org/fred/series/observations?series_id=${encodeURIComponent(seriesId)}&api_key=${encodeURIComponent(apiKey)}&file_type=json&sort_order=desc&limit=${limit}`;
+  const json = await fetchJsonWithTimeout(url);
+  return json?.observations || [];
+}
+
+async function fetchForwardPe() {
+  const url = 'https://historyofmarket.com/api/sp500/forward-pe.json';
+  const json = await fetchJsonWithTimeout(url);
+  const rows = Array.isArray(json)
+    ? json
+    : (Array.isArray(json?.data) ? json.data
+      : (Array.isArray(json?.history) ? json.history
+        : (Array.isArray(json?.series) ? json.series
+          : (Array.isArray(json?.observations) ? json.observations : []))));
+  const parsed = rows
+    .map(r => {
+      const date = String(r?.date || r?.Date || r?.d || r?.t || '').slice(0, 10);
+      const value = Number.parseFloat(r?.forward_pe ?? r?.forwardPe ?? r?.fwd_pe ?? r?.pe ?? r?.value ?? r?.v ?? r?.y);
+      return (/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(value)) ? { date, value: Number(value.toFixed(2)) } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  if (parsed.length > 0) {
+    const latest = parsed[parsed.length - 1];
+    return {
+      value: latest.value,
+      date: latest.date,
+      history: aggregateMonthlyLatest(parsed.map(r => ({ date: r.date, value: r.value })), 18),
+      provider: 'historyofmarket'
+    };
+  }
+  const directVal = Number.parseFloat(json?.forward_pe ?? json?.forwardPe ?? json?.fwd_pe ?? json?.current ?? json?.value);
+  if (Number.isFinite(directVal)) {
+    const dt = String(json?.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    return { value: Number(directVal.toFixed(2)), date: dt, history: [], provider: 'historyofmarket' };
+  }
+  throw new Error('Forward P/E JSON 格式無法辨識');
+}
+
+async function fetchYahooAdjHistory(symbol) {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1y&interval=1d`;
+  const json = await fetchJsonWithTimeout(url);
+  const res0 = json?.chart?.result?.[0];
+  const ts = res0?.timestamp;
+  const adj = res0?.indicators?.adjclose?.[0]?.adjclose;
+  if (!Array.isArray(ts) || !Array.isArray(adj)) {
+    throw new Error(`Yahoo ${symbol} 無 adjclose 資料`);
+  }
+  const rows = [];
+  for (let i = 0; i < ts.length; i++) {
+    const close = Number(adj[i]);
+    if (Number.isFinite(close) && close > 0) {
+      rows.push({ date: new Date(ts[i] * 1000).toISOString().slice(0, 10), close });
+    }
+  }
+  return rows;
+}
+
+async function loadPreviousSnapshot() {
+  try {
+    const txt = await fs.readFile(OUT_PATH, 'utf8');
+    return JSON.parse(txt);
+  } catch {
+    return null;
+  }
+}
+
+async function main() {
+  const fredKey = process.env.FRED_API_KEY || '';
+  const prev = await loadPreviousSnapshot();
+  const prevInd = prev?.indicators || {};
+  const warnings = [];
+  const indicators = {};
+
+  const applyWithGuard = (key, candidate, fallbackError = null) => {
+    const rule = GUARDRAILS[key];
+    const oldItem = prevInd[key];
+    if (!candidate) {
+      const preserved = oldItem ? { ...oldItem, status: 'stale', error: fallbackError || '抓取失敗，保留前次有效值' } : {
+        value: null, date: null, unit: rule.unit, freq: rule.freq, provider: rule.provider, status: 'error', history: [], error: fallbackError || '抓取失敗'
+      };
+      warnings.push(`${key}: ${preserved.error}`);
+      indicators[key] = preserved;
+      return;
+    }
+    const check = validateIndicatorValue(key, candidate.value, oldItem?.value ?? null, candidate.date);
+    if (!check.ok) {
+      const reason = `防呆攔截：${check.reason}`;
+      warnings.push(`${key}: ${reason}`);
+      indicators[key] = oldItem
+        ? { ...oldItem, status: 'blocked', error: reason }
+        : { value: null, date: null, unit: rule.unit, freq: rule.freq, provider: candidate.provider || rule.provider, status: 'blocked', history: [], error: reason };
+      return;
+    }
+    if (check.warnings?.length) warnings.push(...check.warnings.map(w => `${key}: ${w}`));
+    indicators[key] = {
+      value: candidate.value,
+      date: candidate.date,
+      unit: rule.unit,
+      freq: rule.freq,
+      provider: candidate.provider || rule.provider,
+      status: check.status,
+      ...(candidate.max3m !== undefined ? { max3m: candidate.max3m } : {}),
+      history: Array.isArray(candidate.history) && candidate.history.length > 0 ? candidate.history : (oldItem?.history || []),
+      error: check.status === 'stale' ? check.reason : null
+    };
+  };
+
+  if (fredKey) {
+    const jobs = [
+      { key: 'icsa',    id: 'ICSA',    limit: 120, mode: 'max' },
+      { key: 'indpro',  id: 'INDPRO',  limit: 40,  mode: 'yoy' },
+      { key: 'rsafs',   id: 'RSAFS',   limit: 40,  mode: 'yoy' },
+      { key: 'unrate',  id: 'UNRATE',  limit: 30,  mode: 'latest' },
+      { key: 't10y2y',  id: 'T10Y2Y',  limit: 420, mode: 'max' },
+      { key: 'stlfsi4', id: 'STLFSI4', limit: 120, mode: 'max' },
+      { key: 'vix',     id: 'VIXCLS',  limit: 420, mode: 'max', withMax3m: true }
+    ];
+    for (const j of jobs) {
+      try {
+        const raw = await fetchFred(j.id, fredKey, j.limit);
+        if (j.mode === 'yoy') {
+          const yoy = calcStrictYoYSeries(raw);
+          if (yoy.length === 0) throw new Error('YoY 配對不足 13 個月');
+          const latest = yoy[yoy.length - 1];
+          applyWithGuard(j.key, {
+            value: latest.value,
+            date: latest.date,
+            history: yoy.slice(-18).map(r => ({ date: r.ym, value: r.value }))
+          });
+        } else {
+          const validDesc = filterValidObs(raw);
+          if (validDesc.length === 0) throw new Error('無有效觀察值');
+          const latest = validDesc[0];
+          const hist = j.mode === 'max' ? aggregateMonthlyMaxWithLatest(raw, 18) : aggregateMonthlyLatest(raw, 18);
+          applyWithGuard(j.key, {
+            value: j.key === 'icsa' ? Math.round(latest.value) : Number(latest.value.toFixed(2)),
+            date: latest.date,
+            max3m: j.withMax3m ? computeMaxInLastDays(raw, 90) : undefined,
+            history: hist
+          });
+        }
+      } catch (err) {
+        applyWithGuard(j.key, null, String(err.message || err));
+      }
+    }
+  } else {
+    warnings.push('未設定 FRED_API_KEY Secret，跳過 FRED 更新並保留前次有效值');
+    for (const k of ['icsa', 'indpro', 'rsafs', 'unrate', 't10y2y', 'stlfsi4', 'vix']) {
+      applyWithGuard(k, null, '未設定 FRED_API_KEY');
+    }
+  }
+
+  // Forward P/E（僅接受真實 Forward P/E，禁用 Trailing P/E 或股價推算頂替）
+  try {
+    const pe = await fetchForwardPe();
+    applyWithGuard('fwdpe', pe);
+  } catch (err) {
+    applyWithGuard('fwdpe', null, String(err.message || err));
+  }
+
+  // 高收益債利差
+  let hySpread = prev?.cycleRotation?.hySpread || { value: null, prev: null, date: null, status: 'error', error: '尚無資料' };
+  if (fredKey) {
+    try {
+      const rawHy = await fetchFred('BAMLH0A0HYM2', fredKey, 35);
+      const validHy = filterValidObs(rawHy);
+      if (validHy.length >= 2) {
+        const check = validateIndicatorValue('hySpread', validHy[0].value, hySpread.value, validHy[0].date);
+        if (check.ok) {
+          hySpread = {
+            value: Number(validHy[0].value.toFixed(2)),
+            prev: Number(validHy[Math.min(20, validHy.length - 1)].value.toFixed(2)),
+            date: validHy[0].date,
+            status: check.status,
+            error: check.status === 'stale' ? check.reason : null
+          };
+        } else {
+          warnings.push(`hySpread: 防呆攔截 ${check.reason}`);
+          hySpread = { ...hySpread, status: 'blocked', error: check.reason };
+        }
+      }
+    } catch (err) {
+      warnings.push(`hySpread: ${err.message || err}`);
+      hySpread = { ...hySpread, status: 'stale', error: String(err.message || err) };
+    }
+  }
+
+  // 因子 ETF 含息報酬（Yahoo Finance adjclose，強制共同日期對齊）
+  let cycleRotation = prev?.cycleRotation || { asOfDate: null, baseDate3m: null, baseDate6m: null, priceBasis: 'adjclose', hySpread, etfs: [] };
+  cycleRotation.hySpread = hySpread;
+  try {
+    const spyRows = await fetchYahooAdjHistory('SPY');
+    const etfRowsMap = {};
+    for (const e of FACTOR_ETFS) {
+      try {
+        etfRowsMap[e.symbol] = await fetchYahooAdjHistory(e.symbol);
+      } catch (err) {
+        warnings.push(`ETF ${e.symbol}: ${err.message || err}`);
+        etfRowsMap[e.symbol] = [];
+      }
+    }
+    const aligned = alignAndComputeExcessReturns(spyRows, etfRowsMap);
+    if (aligned) {
+      cycleRotation = { ...aligned, hySpread };
+    } else {
+      warnings.push('ETF 共同交易日對齊失敗，保留前次有效輪動資料');
+    }
+  } catch (err) {
+    warnings.push(`SPY 歷史抓取失敗：${err.message || err}`);
+  }
+
+  const mainKeys = ['icsa', 'indpro', 'rsafs', 'unrate', 't10y2y', 'stlfsi4', 'vix', 'fwdpe'];
+  const okCount = mainKeys.filter(k => indicators[k]?.status === 'ok').length;
+
+  const output = {
+    schemaVersion: 1,
+    generatedAt: new Date().toISOString(),
+    source: 'github-actions',
+    publicDataOnly: true,
+    indicators,
+    cycleRotation,
+    health: {
+      okCount,
+      totalCount: mainKeys.length,
+      warnings
+    }
+  };
+
+  await fs.mkdir(path.dirname(OUT_PATH), { recursive: true });
+  await fs.writeFile(OUT_PATH, JSON.stringify(output, null, 2) + '\n', 'utf8');
+  console.log(`Done. ok=${okCount}/${mainKeys.length}, warnings=${warnings.length}`);
+}
+
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirectRun) {
+  main().catch(err => {
+    console.error(err);
+    process.exit(1);
+  });
+}
