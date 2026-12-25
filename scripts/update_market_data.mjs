@@ -254,24 +254,32 @@ export function extractForwardPePoints(json) {
   };
   collect(json, '', 0);
 
-  // 比較所有候選序列，優先挑選「最新日期最接近今天」的前瞻本益比序列（而非第一個出現的舊序列）
-  let best = null;
+  // 將所有合法的 Forward P/E 候選序列依「舊→新／優先權低→高」合併（解決 weekly 歷史停在 2026-08、daily 只從 2026-08 開始的問題）
+  const scored = [];
   for (const { keyPath, arr } of candidateArrays) {
     const parsed = arr.map(toPoint).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
     if (parsed.length === 0) continue;
     const latestDate = parsed[parsed.length - 1].date;
     const isFwdPreferred = /forward|fwd|daily/i.test(keyPath) ? 1 : 0;
-    const score = { latestDate, isFwdPreferred, len: parsed.length, parsed };
-    if (
-      !best ||
-      score.latestDate > best.latestDate ||
-      (score.latestDate === best.latestDate && score.isFwdPreferred > best.isFwdPreferred) ||
-      (score.latestDate === best.latestDate && score.isFwdPreferred === best.isFwdPreferred && score.len > best.len)
-    ) {
-      best = score;
-    }
+    scored.push({ keyPath, latestDate, isFwdPreferred, len: parsed.length, parsed });
   }
-  if (best) return best.parsed;
+  if (scored.length > 0) {
+    // 優先權低的先寫入，優先權高且日期較新的後寫入覆蓋重疊日期
+    scored.sort((a, b) =>
+      a.latestDate.localeCompare(b.latestDate) ||
+      (a.isFwdPreferred - b.isFwdPreferred) ||
+      (a.len - b.len)
+    );
+    const mergedByDate = new Map();
+    for (const s of scored) {
+      for (const pt of s.parsed) {
+        mergedByDate.set(pt.date, pt.value);
+      }
+    }
+    return Array.from(mergedByDate.entries())
+      .map(([date, value]) => ({ date, value }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
 
   // 若為單一物件格式（例如 _latest.json）
   if (json && typeof json === 'object') {
