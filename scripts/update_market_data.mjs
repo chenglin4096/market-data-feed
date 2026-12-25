@@ -195,7 +195,94 @@ export function alignAndComputeExcessReturns(spyRows, etfRowsMap) {
   return { asOfDate, baseDate3m, baseDate6m, priceBasis: 'adjclose', etfs };
 }
 
-async function fetchJsonWithTimeout(url, timeoutMs = 12000) {
+export function parseFredCsv(csvText) {
+  if (typeof csvText !== 'string' || !csvText.trim()) return [];
+  const lines = csvText.trim().split(/\r?\n/);
+  const obs = [];
+  for (let i = 1; i < lines.length; i++) {
+    const parts = lines[i].split(',');
+    if (parts.length < 2) continue;
+    const date = parts[0].trim();
+    const rawVal = parts[1].trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && rawVal !== '.' && rawVal !== '') {
+      obs.push({ date, value: rawVal });
+    }
+  }
+  return obs.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export function extractForwardPePoints(json) {
+  const toPoint = (r) => {
+    if (Array.isArray(r) && r.length >= 2) {
+      const d = String(r[0] || '').slice(0, 10);
+      const v = Number.parseFloat(r[1]);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(v) && v >= 5 && v <= 80) {
+        return { date: d, value: Number(v.toFixed(2)) };
+      }
+      return null;
+    }
+    if (r && typeof r === 'object') {
+      const d = String(r.date ?? r.Date ?? r.d ?? r.t ?? r.observation_date ?? '').slice(0, 10);
+      const rawV = r.forward_pe ?? r.forwardPe ?? r.fwd_pe ?? r.fwdPe ?? r.forward ?? r.pe ?? r.value ?? r.v ?? r.y;
+      const v = Number.parseFloat(rawV);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(v) && v >= 5 && v <= 80) {
+        return { date: d, value: Number(v.toFixed(2)) };
+      }
+    }
+    return null;
+  };
+
+  // 若為常見巢狀結構，優先依序檢查前瞻本益比陣列
+  const candidateArrays = [];
+  const collect = (node, depth = 0) => {
+    if (!node || depth > 3) return;
+    if (Array.isArray(node)) {
+      if (node.length > 0) candidateArrays.push(node);
+      return;
+    }
+    if (typeof node === 'object') {
+      const priorityKeys = ['forward', 'forward_pe', 'forwardPe', 'fwd', 'daily', 'weekly', 'series', 'points', 'data', 'history', 'observations', 'rows', 'values', 'sp500'];
+      for (const k of priorityKeys) {
+        if (k in node) collect(node[k], depth + 1);
+      }
+      for (const [k, val] of Object.entries(node)) {
+        if (!priorityKeys.includes(k) && (Array.isArray(val) || (val && typeof val === 'object'))) {
+          collect(val, depth + 1);
+        }
+      }
+    }
+  };
+  collect(json, 0);
+
+  for (const arr of candidateArrays) {
+    const parsed = arr.map(toPoint).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
+    if (parsed.length > 0) return parsed;
+  }
+
+  // 若為單一物件格式（例如 _latest.json）
+  if (json && typeof json === 'object') {
+    const findDirect = (node, keyHint = '') => {
+      if (!node || typeof node !== 'object') return null;
+      const directVal = Number.parseFloat(node.forward_pe ?? node.forwardPe ?? node.fwd_pe ?? node.current ?? (keyHint.includes('forward') ? node.value : undefined));
+      if (Number.isFinite(directVal) && directVal >= 5 && directVal <= 80) {
+        const dt = String(node.date ?? node.asOf ?? node.updated ?? new Date().toISOString().slice(0, 10)).slice(0, 10);
+        return [{ date: /^\d{4}-\d{2}-\d{2}$/.test(dt) ? dt : new Date().toISOString().slice(0, 10), value: Number(directVal.toFixed(2)) }];
+      }
+      for (const [k, v] of Object.entries(node)) {
+        if (/forward[-_]?pe/i.test(k) && v && typeof v === 'object') {
+          const hit = findDirect(v, 'forward');
+          if (hit) return hit;
+        }
+      }
+      return null;
+    };
+    const direct = findDirect(json);
+    if (direct) return direct;
+  }
+  return [];
+}
+
+async function fetchTextWithTimeout(url, timeoutMs = 12000) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -203,52 +290,72 @@ async function fetchJsonWithTimeout(url, timeoutMs = 12000) {
       headers: { 'User-Agent': 'market-data-feed/1.0 (+public-macro-only)' },
       signal: ctrl.signal
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
+    const text = await res.text();
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 120).replace(/\s+/g, ' ')}`);
+    return text;
   } finally {
     clearTimeout(timer);
   }
 }
 
+async function fetchJsonWithTimeout(url, timeoutMs = 12000) {
+  const text = await fetchTextWithTimeout(url, timeoutMs);
+  return JSON.parse(text);
+}
+
 async function fetchFred(seriesId, apiKey, limit = 120) {
-  const url = `https://api.stlouisfed.org/fred/series/observations?series_id=${encodeURIComponent(seriesId)}&api_key=${encodeURIComponent(apiKey)}&file_type=json&sort_order=desc&limit=${limit}`;
-  const json = await fetchJsonWithTimeout(url);
-  return json?.observations || [];
+  let apiErr = null;
+  if (apiKey) {
+    try {
+      const url = `https://api.stlouisfed.org/fred/series/observations?series_id=${encodeURIComponent(seriesId)}&api_key=${encodeURIComponent(apiKey)}&file_type=json&sort_order=desc&limit=${limit}`;
+      const json = await fetchJsonWithTimeout(url);
+      if (Array.isArray(json?.observations) && json.observations.length > 0) {
+        return { obs: json.observations, provider: `FRED:${seriesId}` };
+      }
+    } catch (err) {
+      apiErr = err;
+    }
+  }
+  // 官方免金鑰公開 CSV 端點（FRED 圖表右上角 Download CSV 同源）
+  const csvUrl = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${encodeURIComponent(seriesId)}`;
+  try {
+    const csv = await fetchTextWithTimeout(csvUrl, 15000);
+    const parsed = parseFredCsv(csv);
+    if (parsed.length > 0) {
+      return { obs: parsed.slice(0, Math.max(limit, 120)), provider: `FRED-CSV:${seriesId}` };
+    }
+    throw new Error('CSV 無有效列');
+  } catch (csvErr) {
+    throw new Error(apiErr ? `${apiErr.message} / CSV: ${csvErr.message}` : csvErr.message);
+  }
 }
 
 async function fetchForwardPe() {
-  const url = 'https://historyofmarket.com/api/sp500/forward-pe.json';
-  const json = await fetchJsonWithTimeout(url);
-  const rows = Array.isArray(json)
-    ? json
-    : (Array.isArray(json?.data) ? json.data
-      : (Array.isArray(json?.history) ? json.history
-        : (Array.isArray(json?.series) ? json.series
-          : (Array.isArray(json?.observations) ? json.observations : []))));
-  const parsed = rows
-    .map(r => {
-      const date = String(r?.date || r?.Date || r?.d || r?.t || '').slice(0, 10);
-      const value = Number.parseFloat(r?.forward_pe ?? r?.forwardPe ?? r?.fwd_pe ?? r?.pe ?? r?.value ?? r?.v ?? r?.y);
-      return (/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(value)) ? { date, value: Number(value.toFixed(2)) } : null;
-    })
-    .filter(Boolean)
-    .sort((a, b) => a.date.localeCompare(b.date));
-
-  if (parsed.length > 0) {
-    const latest = parsed[parsed.length - 1];
-    return {
-      value: latest.value,
-      date: latest.date,
-      history: aggregateMonthlyLatest(parsed.map(r => ({ date: r.date, value: r.value })), 18),
-      provider: 'historyofmarket'
-    };
+  const endpoints = [
+    'https://historyofmarket.com/api/sp500/forward-pe.json',
+    'https://historyofmarket.com/api/_latest.json'
+  ];
+  const errs = [];
+  for (const url of endpoints) {
+    try {
+      const json = await fetchJsonWithTimeout(url);
+      const parsed = extractForwardPePoints(json);
+      if (parsed.length > 0) {
+        const latest = parsed[parsed.length - 1];
+        return {
+          value: latest.value,
+          date: latest.date,
+          history: parsed.length >= 2 ? aggregateMonthlyLatest(parsed, 18) : [],
+          provider: url.includes('_latest') ? 'historyofmarket:_latest' : 'historyofmarket'
+        };
+      }
+      const keys = json && typeof json === 'object' ? Object.keys(json).slice(0, 12).join(',') : typeof json;
+      errs.push(`${url.split('/').pop()} keys=[${keys}]`);
+    } catch (err) {
+      errs.push(`${url.split('/').pop()}: ${err.message}`);
+    }
   }
-  const directVal = Number.parseFloat(json?.forward_pe ?? json?.forwardPe ?? json?.fwd_pe ?? json?.current ?? json?.value);
-  if (Number.isFinite(directVal)) {
-    const dt = String(json?.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
-    return { value: Number(directVal.toFixed(2)), date: dt, history: [], provider: 'historyofmarket' };
-  }
-  throw new Error('Forward P/E JSON 格式無法辨識');
+  throw new Error(`Forward P/E JSON 格式無法辨識 (${errs.join(' | ')})`);
 }
 
 async function fetchYahooAdjHistory(symbol) {
@@ -280,7 +387,7 @@ async function loadPreviousSnapshot() {
 }
 
 async function main() {
-  const fredKey = process.env.FRED_API_KEY || '';
+  const fredKey = (process.env.FRED_API_KEY || '').trim();
   const prev = await loadPreviousSnapshot();
   const prevInd = prev?.indicators || {};
   const warnings = [];
@@ -320,48 +427,43 @@ async function main() {
     };
   };
 
-  if (fredKey) {
-    const jobs = [
-      { key: 'icsa',    id: 'ICSA',    limit: 120, mode: 'max' },
-      { key: 'indpro',  id: 'INDPRO',  limit: 40,  mode: 'yoy' },
-      { key: 'rsafs',   id: 'RSAFS',   limit: 40,  mode: 'yoy' },
-      { key: 'unrate',  id: 'UNRATE',  limit: 30,  mode: 'latest' },
-      { key: 't10y2y',  id: 'T10Y2Y',  limit: 420, mode: 'max' },
-      { key: 'stlfsi4', id: 'STLFSI4', limit: 120, mode: 'max' },
-      { key: 'vix',     id: 'VIXCLS',  limit: 420, mode: 'max', withMax3m: true }
-    ];
-    for (const j of jobs) {
-      try {
-        const raw = await fetchFred(j.id, fredKey, j.limit);
-        if (j.mode === 'yoy') {
-          const yoy = calcStrictYoYSeries(raw);
-          if (yoy.length === 0) throw new Error('YoY 配對不足 13 個月');
-          const latest = yoy[yoy.length - 1];
-          applyWithGuard(j.key, {
-            value: latest.value,
-            date: latest.date,
-            history: yoy.slice(-18).map(r => ({ date: r.ym, value: r.value }))
-          });
-        } else {
-          const validDesc = filterValidObs(raw);
-          if (validDesc.length === 0) throw new Error('無有效觀察值');
-          const latest = validDesc[0];
-          const hist = j.mode === 'max' ? aggregateMonthlyMaxWithLatest(raw, 18) : aggregateMonthlyLatest(raw, 18);
-          applyWithGuard(j.key, {
-            value: j.key === 'icsa' ? Math.round(latest.value) : Number(latest.value.toFixed(2)),
-            date: latest.date,
-            max3m: j.withMax3m ? computeMaxInLastDays(raw, 90) : undefined,
-            history: hist
-          });
-        }
-      } catch (err) {
-        applyWithGuard(j.key, null, String(err.message || err));
+  const fredJobs = [
+    { key: 'icsa',    id: 'ICSA',    limit: 120, mode: 'max' },
+    { key: 'indpro',  id: 'INDPRO',  limit: 40,  mode: 'yoy' },
+    { key: 'rsafs',   id: 'RSAFS',   limit: 40,  mode: 'yoy' },
+    { key: 'unrate',  id: 'UNRATE',  limit: 30,  mode: 'latest' },
+    { key: 't10y2y',  id: 'T10Y2Y',  limit: 420, mode: 'max' },
+    { key: 'stlfsi4', id: 'STLFSI4', limit: 120, mode: 'max' },
+    { key: 'vix',     id: 'VIXCLS',  limit: 420, mode: 'max', withMax3m: true }
+  ];
+  for (const j of fredJobs) {
+    try {
+      const { obs: raw, provider } = await fetchFred(j.id, fredKey, j.limit);
+      if (j.mode === 'yoy') {
+        const yoy = calcStrictYoYSeries(raw);
+        if (yoy.length === 0) throw new Error('YoY 配對不足 13 個月');
+        const latest = yoy[yoy.length - 1];
+        applyWithGuard(j.key, {
+          value: latest.value,
+          date: latest.date,
+          provider,
+          history: yoy.slice(-18).map(r => ({ date: r.ym, value: r.value }))
+        });
+      } else {
+        const validDesc = filterValidObs(raw);
+        if (validDesc.length === 0) throw new Error('無有效觀察值');
+        const latest = validDesc[0];
+        const hist = j.mode === 'max' ? aggregateMonthlyMaxWithLatest(raw, 18) : aggregateMonthlyLatest(raw, 18);
+        applyWithGuard(j.key, {
+          value: j.key === 'icsa' ? Math.round(latest.value) : Number(latest.value.toFixed(2)),
+          date: latest.date,
+          provider,
+          max3m: j.withMax3m ? computeMaxInLastDays(raw, 90) : undefined,
+          history: hist
+        });
       }
-    }
-  } else {
-    warnings.push('未設定 FRED_API_KEY Secret，跳過 FRED 更新並保留前次有效值');
-    for (const k of ['icsa', 'indpro', 'rsafs', 'unrate', 't10y2y', 'stlfsi4', 'vix']) {
-      applyWithGuard(k, null, '未設定 FRED_API_KEY');
+    } catch (err) {
+      applyWithGuard(j.key, null, String(err.message || err));
     }
   }
 
@@ -373,31 +475,29 @@ async function main() {
     applyWithGuard('fwdpe', null, String(err.message || err));
   }
 
-  // 高收益債利差
+  // 高收益債利差（支援 FRED API 與官方公開 CSV 備援）
   let hySpread = prev?.cycleRotation?.hySpread || { value: null, prev: null, date: null, status: 'error', error: '尚無資料' };
-  if (fredKey) {
-    try {
-      const rawHy = await fetchFred('BAMLH0A0HYM2', fredKey, 35);
-      const validHy = filterValidObs(rawHy);
-      if (validHy.length >= 2) {
-        const check = validateIndicatorValue('hySpread', validHy[0].value, hySpread.value, validHy[0].date);
-        if (check.ok) {
-          hySpread = {
-            value: Number(validHy[0].value.toFixed(2)),
-            prev: Number(validHy[Math.min(20, validHy.length - 1)].value.toFixed(2)),
-            date: validHy[0].date,
-            status: check.status,
-            error: check.status === 'stale' ? check.reason : null
-          };
-        } else {
-          warnings.push(`hySpread: 防呆攔截 ${check.reason}`);
-          hySpread = { ...hySpread, status: 'blocked', error: check.reason };
-        }
+  try {
+    const { obs: rawHy } = await fetchFred('BAMLH0A0HYM2', fredKey, 35);
+    const validHy = filterValidObs(rawHy);
+    if (validHy.length >= 2) {
+      const check = validateIndicatorValue('hySpread', validHy[0].value, hySpread.value, validHy[0].date);
+      if (check.ok) {
+        hySpread = {
+          value: Number(validHy[0].value.toFixed(2)),
+          prev: Number(validHy[Math.min(20, validHy.length - 1)].value.toFixed(2)),
+          date: validHy[0].date,
+          status: check.status,
+          error: check.status === 'stale' ? check.reason : null
+        };
+      } else {
+        warnings.push(`hySpread: 防呆攔截 ${check.reason}`);
+        hySpread = { ...hySpread, status: 'blocked', error: check.reason };
       }
-    } catch (err) {
-      warnings.push(`hySpread: ${err.message || err}`);
-      hySpread = { ...hySpread, status: 'stale', error: String(err.message || err) };
     }
+  } catch (err) {
+    warnings.push(`hySpread: ${err.message || err}`);
+    hySpread = { ...hySpread, status: 'stale', error: String(err.message || err) };
   }
 
   // 因子 ETF 含息報酬（Yahoo Finance adjclose，強制共同日期對齊）
@@ -444,6 +544,9 @@ async function main() {
   await fs.mkdir(path.dirname(OUT_PATH), { recursive: true });
   await fs.writeFile(OUT_PATH, JSON.stringify(output, null, 2) + '\n', 'utf8');
   console.log(`Done. ok=${okCount}/${mainKeys.length}, warnings=${warnings.length}`);
+  if (warnings.length > 0) {
+    for (const w of warnings) console.warn(`WARN: ${w}`);
+  }
 }
 
 const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
