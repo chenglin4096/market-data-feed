@@ -232,32 +232,46 @@ export function extractForwardPePoints(json) {
     return null;
   };
 
-  // 若為常見巢狀結構，優先依序檢查前瞻本益比陣列
+  // 收集所有候選陣列，明確排除 trailing/ttm/cape/shiller/eps/price 等非 Forward P/E 序列
   const candidateArrays = [];
-  const collect = (node, depth = 0) => {
-    if (!node || depth > 3) return;
+  const skipKeyRe = /trailing|ttm|shiller|cape|earnings|eps|price|yield|margin|growth/i;
+  const collect = (node, keyPath = '', depth = 0) => {
+    if (!node || depth > 4) return;
     if (Array.isArray(node)) {
-      if (node.length > 0) candidateArrays.push(node);
+      if (node.length > 0 && !skipKeyRe.test(keyPath)) {
+        candidateArrays.push({ keyPath, arr: node });
+      }
       return;
     }
     if (typeof node === 'object') {
-      const priorityKeys = ['forward', 'forward_pe', 'forwardPe', 'fwd', 'daily', 'weekly', 'series', 'points', 'data', 'history', 'observations', 'rows', 'values', 'sp500'];
-      for (const k of priorityKeys) {
-        if (k in node) collect(node[k], depth + 1);
-      }
       for (const [k, val] of Object.entries(node)) {
-        if (!priorityKeys.includes(k) && (Array.isArray(val) || (val && typeof val === 'object'))) {
-          collect(val, depth + 1);
+        if (skipKeyRe.test(k)) continue;
+        if (Array.isArray(val) || (val && typeof val === 'object')) {
+          collect(val, keyPath ? `${keyPath}.${k}` : k, depth + 1);
         }
       }
     }
   };
-  collect(json, 0);
+  collect(json, '', 0);
 
-  for (const arr of candidateArrays) {
+  // 比較所有候選序列，優先挑選「最新日期最接近今天」的前瞻本益比序列（而非第一個出現的舊序列）
+  let best = null;
+  for (const { keyPath, arr } of candidateArrays) {
     const parsed = arr.map(toPoint).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
-    if (parsed.length > 0) return parsed;
+    if (parsed.length === 0) continue;
+    const latestDate = parsed[parsed.length - 1].date;
+    const isFwdPreferred = /forward|fwd|daily/i.test(keyPath) ? 1 : 0;
+    const score = { latestDate, isFwdPreferred, len: parsed.length, parsed };
+    if (
+      !best ||
+      score.latestDate > best.latestDate ||
+      (score.latestDate === best.latestDate && score.isFwdPreferred > best.isFwdPreferred) ||
+      (score.latestDate === best.latestDate && score.isFwdPreferred === best.isFwdPreferred && score.len > best.len)
+    ) {
+      best = score;
+    }
   }
+  if (best) return best.parsed;
 
   // 若為單一物件格式（例如 _latest.json）
   if (json && typeof json === 'object') {
