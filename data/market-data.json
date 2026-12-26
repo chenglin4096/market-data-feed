@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T14:18:49.373Z",
+  "generatedAt": "2026-12-26T00:09:47.132Z",
   "source": "github-actions",
   "publicDataOnly": true,
   "indicators": {
@@ -9,7 +9,7 @@
       "date": "2026-12-19",
       "unit": "人",
       "freq": "weekly",
-      "provider": "FRED:ICSA",
+      "provider": "FRED-CSV:ICSA",
       "status": "ok",
       "history": [
         {
@@ -92,7 +92,7 @@
       "date": "2026-11-01",
       "unit": "%",
       "freq": "monthly",
-      "provider": "FRED:INDPRO",
+      "provider": "FRED-CSV:INDPRO",
       "status": "ok",
       "history": [
         {
@@ -175,7 +175,7 @@
       "date": "2026-11-01",
       "unit": "%",
       "freq": "monthly",
-      "provider": "FRED:RSAFS",
+      "provider": "FRED-CSV:RSAFS",
       "status": "ok",
       "history": [
         {
@@ -258,7 +258,7 @@
       "date": "2026-11-01",
       "unit": "%",
       "freq": "monthly",
-      "provider": "FRED:UNRATE",
+      "provider": "FRED-CSV:UNRATE",
       "status": "ok",
       "history": [
         {
@@ -341,7 +341,7 @@
       "date": "2026-12-24",
       "unit": "%",
       "freq": "daily",
-      "provider": "FRED:T10Y2Y",
+      "provider": "FRED-CSV:T10Y2Y",
       "status": "ok",
       "history": [
         {
@@ -424,7 +424,7 @@
       "date": "2026-12-18",
       "unit": "σ",
       "freq": "weekly",
-      "provider": "FRED:STLFSI4",
+      "provider": "FRED-CSV:STLFSI4",
       "status": "ok",
       "history": [
         {
@@ -507,7 +507,7 @@
       "date": "2026-12-23",
       "unit": "",
       "freq": "daily",
-      "provider": "FRED:VIXCLS",
+      "provider": "FRED-CSV:VIXCLS",
       "status": "ok",
       "max3m": 35.89,
       "history": [
@@ -731,13 +731,111 @@
         "status": "ok"
       }
     ],
+    "ruleVersion": "r2-macro-filter",
     "hySpread": {
       "value": 3.55,
       "prev": 3.77,
       "date": "2026-12-23",
       "status": "ok",
       "error": null
-    }
+    },
+    "history": [
+      {
+        "date": "2025-12-24",
+        "baseDate3m": "2025-09-24",
+        "baseDate6m": "2025-06-24",
+        "leaderPhase": "Recovery",
+        "leaderZh": "復甦期",
+        "leaderScore": 0.51,
+        "scores": {
+          "Recovery": 0.51,
+          "Expansion": -5.02,
+          "Defensive": -3.86
+        },
+        "macro": {
+          "hy": 2.84,
+          "hyDelta": -0.16,
+          "indpro": 0.54,
+          "t10y2y": 0.68
+        }
+      },
+      {
+        "date": "2026-03-24",
+        "baseDate3m": "2025-12-24",
+        "baseDate6m": "2025-09-24",
+        "leaderPhase": "Slowdown",
+        "leaderZh": "放緩期",
+        "leaderScore": 6.12,
+        "scores": {
+          "Recovery": 3.88,
+          "Expansion": -0.31,
+          "Defensive": 6.12
+        },
+        "macro": {
+          "hy": 3.19,
+          "hyDelta": 0.25,
+          "indpro": 0.24,
+          "t10y2y": 0.49
+        }
+      },
+      {
+        "date": "2026-06-24",
+        "baseDate3m": "2026-03-24",
+        "baseDate6m": "2025-12-24",
+        "leaderPhase": "Expansion",
+        "leaderZh": "擴張期",
+        "leaderScore": 21.63,
+        "scores": {
+          "Recovery": 2.91,
+          "Expansion": 21.63,
+          "Defensive": -3.33
+        },
+        "macro": {
+          "hy": 2.76,
+          "hyDelta": 0.04,
+          "indpro": 0.91,
+          "t10y2y": 0.3
+        }
+      },
+      {
+        "date": "2026-09-24",
+        "baseDate3m": "2026-06-24",
+        "baseDate6m": "2026-03-24",
+        "leaderPhase": "Expansion",
+        "leaderZh": "擴張期",
+        "leaderScore": -0.16,
+        "scores": {
+          "Recovery": -5.9,
+          "Expansion": -0.16,
+          "Defensive": -2.96
+        },
+        "macro": {
+          "hy": 2.8,
+          "hyDelta": 0.17,
+          "indpro": 1.81,
+          "t10y2y": 0.31
+        }
+      },
+      {
+        "date": "2026-12-24",
+        "baseDate3m": "2026-09-24",
+        "baseDate6m": "2026-06-24",
+        "leaderPhase": "Slowdown",
+        "leaderZh": "放緩期",
+        "leaderScore": 6.5,
+        "scores": {
+          "Recovery": 0.22,
+          "Expansion": -14.42,
+          "Defensive": 6.5
+        },
+        "macro": {
+          "hy": 3.55,
+          "hyDelta": -0.22,
+          "indpro": 1.84,
+          "t10y2y": 0.19
+        }
+      }
+    ]
   },
   "health": {
     "okCount": 8,
