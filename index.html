@@ -147,9 +147,17 @@
         <div id="mob-tac-valuation" class="space-y-2.5"></div>
       </div>
 
-      <div class="card p-4 space-y-2.5">
-        <div class="text-sm font-extrabold text-slate-900">🚦 台美雙景氣燈號速覽</div>
+      <div class="card p-4 space-y-3">
+        <div class="text-sm font-extrabold text-slate-900">🚦 台美雙景氣燈號與月 K 線</div>
         <div id="mob-tac-macro" class="grid grid-cols-2 gap-2.5 text-xs"></div>
+        <div class="pt-2 border-t border-slate-100 space-y-1.5">
+          <div class="text-xs font-bold text-slate-800">🇺🇸 美國綜合景氣分數 × S&amp;P 500 月 K 線</div>
+          <div id="mob-tac-us-chart" class="w-full rounded-xl overflow-hidden border border-slate-100 bg-white"></div>
+        </div>
+        <div class="pt-2 border-t border-slate-100 space-y-1.5">
+          <div class="text-xs font-bold text-slate-800">🚦 台灣國發會景氣信號 × 加權指數月 K 線</div>
+          <div id="mob-tac-tw-chart" class="w-full rounded-xl overflow-hidden border border-slate-100 bg-white"></div>
+        </div>
       </div>
     </section>
   </main>
@@ -667,7 +675,142 @@
       }).join('');
     }
 
-    // ===== Tactical S&P 500 Monitor (Lite) =====
+    function buildMobileMacroMonthlySvg({ points, candles, upColor, downColor, scoreLabel }) {
+      if (!Array.isArray(points) || points.length === 0) {
+        return '<div class="p-4 text-center text-xs text-slate-400">尚無歷史分數序列</div>';
+      }
+      const cMap = new Map((candles || []).map(c => [c.ym, c]));
+      const W = 560, H = 275, pL = 36, pR = 48, pT = 22, pB = 42;
+      const plotW = W - pL - pR;
+      const plotH = H - pT - pB;
+
+      const scores = points.map(p => p.score);
+      let sMin = Math.max(9, Math.min(...scores) - 3.5);
+      let sMax = Math.min(45.5, Math.max(...scores) + 4.0);
+      if (sMax - sMin < 12) {
+        const mid = (sMax + sMin) / 2;
+        sMin = Math.max(9, mid - 6);
+        sMax = Math.min(45.5, mid + 6.5);
+      }
+      const yS = v => pT + ((sMax - v) / (sMax - sMin)) * plotH;
+
+      const bands = [
+        [38.0, 45.5, 'rgba(254,226,226,0.52)'],
+        [32.0, 37.9, 'rgba(254,249,195,0.52)'],
+        [23.0, 31.9, 'rgba(220,252,231,0.38)'],
+        [17.0, 22.9, 'rgba(224,242,254,0.42)'],
+        [9.0,  16.9, 'rgba(219,234,254,0.42)']
+      ].map(([loB, hiB, fill]) => {
+        const cLo = Math.max(loB, sMin);
+        const cHi = Math.min(hiB, sMax);
+        if (cHi <= cLo) return '';
+        const yTop = yS(cHi);
+        return `<rect x="${pL}" y="${yTop.toFixed(1)}" width="${plotW}" height="${(yS(cLo) - yTop).toFixed(1)}" fill="${fill}"/>`;
+      }).join('');
+
+      const xStep = plotW / Math.max(1, points.length);
+      const obs = [];
+      const matched = points.map(p => cMap.get(p.ym)).filter(Boolean);
+      let kLayer = '';
+      if (matched.length > 0) {
+        const lows = matched.map(c => c.l);
+        const highs = matched.map(c => c.h);
+        const kSpan = Math.max(100, Math.max(...highs) - Math.min(...lows));
+        const kMin = Math.min(...lows) - kSpan * 0.24;
+        const kMax = Math.max(...highs) + kSpan * 0.24;
+        const yK = v => pT + ((kMax - v) / (kMax - kMin)) * plotH;
+        const bw = Math.max(5, Math.min(11, xStep * 0.34));
+
+        kLayer = points.map((p, i) => {
+          const c = cMap.get(p.ym);
+          if (!c) return '';
+          const cx = pL + (i + 0.5) * xStep;
+          const col = c.c >= c.o ? upColor : downColor;
+          const hY = yK(c.h), lY = yK(c.l);
+          const tY = yK(Math.max(c.o, c.c)), bY = yK(Math.min(c.o, c.c));
+          obs.push({ x1: cx - bw / 2 - 2, y1: hY - 2, x2: cx + bw / 2 + 2, y2: lY + 2 });
+          return `<line x1="${cx.toFixed(1)}" y1="${hY.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${lY.toFixed(1)}" stroke="${col}" stroke-width="1.2" opacity="0.48"/>
+            <rect x="${(cx - bw / 2).toFixed(1)}" y="${tY.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1.5, bY - tY).toFixed(1)}" fill="${col}" fill-opacity="0.34" stroke="${col}" stroke-width="0.6" stroke-opacity="0.6"/>`;
+        }).join('');
+
+        kLayer += [0.15, 0.5, 0.85].map(f => {
+          const kv = kMin + f * (kMax - kMin);
+          return `<text x="${W - 4}" y="${(yK(kv) + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="#64748b" font-family="monospace">${Math.round(kv).toLocaleString()}</text>`;
+        }).join('');
+      }
+
+      const ptCoords = points.map((p, i) => ({
+        p,
+        cx: pL + (i + 0.5) * xStep,
+        cy: yS(p.score)
+      }));
+      ptCoords.forEach((pt, i) => {
+        obs.push({ x1: pt.cx - 6, y1: pt.cy - 6, x2: pt.cx + 6, y2: pt.cy + 6 });
+        if (i > 0) {
+          const prev = ptCoords[i - 1];
+          for (let k = 1; k <= 5; k++) {
+            const t = k / 6;
+            const sx = prev.cx + (pt.cx - prev.cx) * t;
+            const sy = prev.cy + (pt.cy - prev.cy) * t;
+            obs.push({ x1: sx - 3, y1: sy - 3, x2: sx + 3, y2: sy + 3 });
+          }
+        }
+      });
+
+      const linePath = ptCoords.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.cx.toFixed(1)} ${pt.cy.toFixed(1)}`).join(' ');
+      const overlapRect = (a, b, pad = 2) => !(a.x2 + pad <= b.x1 || b.x2 + pad <= a.x1 || a.y2 + pad <= b.y1 || b.y2 + pad <= a.y1);
+      const offsets = [
+        [0, -14], [0, 21], [0, -24], [0, 31],
+        [-11, -15], [11, -15], [-11, 22], [11, 22],
+        [0, -34], [0, 41], [-16, -24], [16, -24], [-16, 30], [16, 30],
+        [0, -44], [0, 50]
+      ];
+      const placedBoxes = [];
+      const lw = 21, lh = 14;
+
+      const labelNodes = ptCoords.map(({ p, cx, cy }) => {
+        let best = null;
+        for (let oi = 0; oi < offsets.length; oi++) {
+          const [dx, dy] = offsets[oi];
+          const tx = cx + dx, ty = cy + dy;
+          const box = { x1: tx - lw / 2, x2: tx + lw / 2, y1: ty - lh + 2, y2: ty + 3 };
+          let score = oi * 2;
+          if (box.x1 < pL + 1 || box.x2 > W - pR - 1 || box.y1 < pT + 1 || box.y2 > H - pB - 2) score += 200;
+          for (const o of obs) if (overlapRect(box, o, 2)) score += 1000;
+          for (const pb of placedBoxes) if (overlapRect(box, pb, 3)) score += 1200;
+          if (!best || score < best.score) best = { tx, ty, box, dist: Math.hypot(dx, dy), score };
+        }
+        placedBoxes.push(best.box);
+        const leader = best.dist >= 17
+          ? `<line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${best.tx.toFixed(1)}" y2="${(best.ty - 4).toFixed(1)}" stroke="#94a3b8" stroke-width="0.9" stroke-dasharray="2 2"/>`
+          : '';
+        return `${leader}<rect x="${(best.box.x1 + 1).toFixed(1)}" y="${(best.box.y1).toFixed(1)}" width="${(lw - 2).toFixed(1)}" height="${(lh - 1).toFixed(1)}" rx="3" fill="#ffffff" fill-opacity="0.92"/>
+          <text x="${best.tx.toFixed(1)}" y="${best.ty.toFixed(1)}" text-anchor="middle" font-size="10" font-weight="800" fill="#0f172a">${p.score}</text>`;
+      }).join('');
+
+      const dotsAndDates = ptCoords.map(({ p, cx, cy }) => {
+        const col = p.score >= 38 ? '#ef4444' : p.score >= 32 ? '#f59e0b' : p.score >= 23 ? '#22c55e' : p.score >= 17 ? '#38bdf8' : '#2563eb';
+        return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.6" fill="${col}" stroke="#fff" stroke-width="1.5"/>
+          <text x="${(cx + 3).toFixed(1)}" y="${H - 20}" text-anchor="end" transform="rotate(-28 ${cx.toFixed(1)} ${H - 20})" font-size="9" fill="#475569" font-family="monospace">${p.ym.slice(2)}</text>`;
+      }).join('');
+
+      const yAxisLabels = [15, 23, 32, 38, 45].filter(v => v >= sMin && v <= sMax).map(v =>
+        `<text x="${pL - 5}" y="${(yS(v) + 3).toFixed(1)}" text-anchor="end" font-size="9.5" fill="#64748b" font-family="monospace">${v}</text>`
+      ).join('');
+
+      return `<svg viewBox="0 0 ${W} ${H}" class="w-full block">
+        ${bands}
+        ${kLayer}
+        <path d="${linePath}" fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linejoin="round"/>
+        ${dotsAndDates}
+        ${labelNodes}
+        ${yAxisLabels}
+        <text x="${pL}" y="14" font-size="10" font-weight="700" fill="#475569">${scoreLabel} (9–45)</text>
+        <text x="${W - 4}" y="14" text-anchor="end" font-size="10" font-weight="700" fill="#64748b">月K收盤</text>
+      </svg>`;
+    }
+
+    // ===== Tactical S&P 500 Monitor (with Dual-Axis Macro Charts) =====
     function renderTactical() {
       const tm = state.data?.tacticalMonitor;
       if (!tm || !tm.strategy) return;
@@ -745,6 +888,21 @@
           <div class="text-xs font-bold text-slate-800">${nl?.light?.name || '暫無資料'}</div>
           <div class="text-[10.5px] text-slate-400">${nl?.dateStr || ''}</div>
         </div>`;
+
+      document.getElementById('mob-tac-us-chart').innerHTML = buildMobileMacroMonthlySvg({
+        points: um.history || [],
+        candles: um.monthlyCandles || [],
+        upColor: '#16a34a',
+        downColor: '#ef4444',
+        scoreLabel: 'US Macro Score'
+      });
+      document.getElementById('mob-tac-tw-chart').innerHTML = buildMobileMacroMonthlySvg({
+        points: tm.ndc?.history || [],
+        candles: tm.ndc?.monthlyCandles || [],
+        upColor: '#ef4444',
+        downColor: '#16a34a',
+        scoreLabel: 'NDC Score'
+      });
     }
 
     function renderAll() {
