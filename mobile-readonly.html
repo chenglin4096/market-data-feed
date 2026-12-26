@@ -2,13 +2,14 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="總經與報價" />
   <title>美股晴雨表・景氣波浪・參考報價（公開版）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
+    html { font-size: 17px; -webkit-text-size-adjust: 100%; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Microsoft JhengHei", sans-serif;
       background: #f1f5f9;
@@ -35,12 +36,12 @@
     <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
       <div class="min-w-0">
         <div class="flex items-center gap-1.5">
-          <h1 id="header-title" class="text-sm font-extrabold text-slate-900 truncate">美股大盤晴雨表</h1>
-          <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">純公開資料</span>
+          <h1 id="header-title" class="text-base font-extrabold text-slate-900 truncate">美股大盤晴雨表</h1>
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">公開版</span>
         </div>
-        <div id="header-sub" class="text-[10.5px] text-slate-400 truncate">載入最新公開快照中...</div>
+        <div id="header-sub" class="text-xs text-slate-500 truncate">載入最新公開快照中...</div>
       </div>
-      <button id="btn-sync" type="button" onclick="loadMarketData(false)" class="px-3 py-1.5 rounded-lg bg-indigo-600 active:bg-indigo-700 text-white text-xs font-bold shrink-0">
+      <button id="btn-sync" type="button" onclick="loadMarketData(false)" class="px-3.5 py-2 rounded-lg bg-indigo-600 active:bg-indigo-700 text-white text-sm font-bold shrink-0">
         ⟳ 更新
       </button>
     </div>
@@ -57,8 +58,8 @@
           <span id="baro-health-pill" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 text-slate-600">載入中</span>
         </div>
         <div id="baro-gauge-box" class="max-w-[260px] mx-auto"></div>
-        <div id="baro-level-desc" class="text-xs text-slate-600 leading-relaxed px-2"></div>
-        <div id="baro-updated" class="text-[10.5px] text-slate-400"></div>
+        <div id="baro-level-desc" class="text-sm text-slate-700 leading-relaxed px-2"></div>
+        <div id="baro-updated" class="text-xs text-slate-400"></div>
       </div>
       <div id="baro-cards" class="grid grid-cols-2 gap-2.5"></div>
     </section>
@@ -73,31 +74,31 @@
             <span id="cycle-macro-badge" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"></span>
           </div>
         </div>
-        <div class="text-[10.5px] text-slate-500">主軸：總經領先時鐘（水準×3M動能）｜輔助：平滑因子（0.3×3M+0.7×6M）</div>
+        <div class="text-xs text-slate-600">主軸：總經領先時鐘（水準×3M動能）｜輔助：平滑因子（0.3×3M+0.7×6M）</div>
         <div id="cycle-svg-box" class="w-full rounded-xl overflow-hidden border border-slate-100 bg-white"></div>
         <div id="cycle-timeline" class="grid grid-cols-5 gap-1"></div>
-        <div id="cycle-detail-card" class="p-3 rounded-xl bg-slate-900 text-white text-xs space-y-1.5"></div>
+        <div id="cycle-detail-card" class="p-3.5 rounded-xl bg-slate-900 text-white text-sm space-y-2"></div>
       </div>
 
-      <div class="card p-3.5 space-y-2">
-        <div class="text-xs font-bold text-slate-800">🧭 目前位階判讀</div>
-        <div id="cycle-stance" class="text-xs text-slate-700 leading-relaxed space-y-1.5"></div>
+      <div class="card p-4 space-y-2">
+        <div class="text-sm font-bold text-slate-800">🧭 目前位階判讀</div>
+        <div id="cycle-stance" class="text-sm text-slate-700 leading-relaxed space-y-2"></div>
       </div>
 
-      <div class="card p-3.5 space-y-2">
+      <div class="card p-4 space-y-2">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-slate-800">因子超額報酬（相對 SPY）</span>
-          <span id="cycle-asof" class="text-[10.5px] text-slate-400 font-mono"></span>
+          <span class="text-sm font-bold text-slate-800">因子超額報酬（相對 SPY）</span>
+          <span id="cycle-asof" class="text-xs text-slate-400 font-mono"></span>
         </div>
-        <div id="cycle-etf-list" class="divide-y divide-slate-100 text-xs"></div>
+        <div id="cycle-etf-list" class="divide-y divide-slate-100 text-sm"></div>
       </div>
     </section>
 
     <!-- TAB 3: PUBLIC QUOTES (NO SHARES / COST / CASH / DEBT) -->
     <section id="panel-quotes" class="hidden space-y-3">
-      <div id="fx-banner" class="card p-3 flex items-center justify-between text-xs bg-slate-50">
+      <div id="fx-banner" class="card p-3.5 flex items-center justify-between text-sm bg-slate-50">
         <span class="font-semibold text-slate-600">參考匯率 USD / TWD</span>
-        <span id="fx-val" class="font-mono font-extrabold text-slate-900">—</span>
+        <span id="fx-val" class="font-mono font-extrabold text-slate-900 text-base">—</span>
       </div>
 
       <div class="flex items-center justify-between gap-2">
@@ -122,15 +123,15 @@
 
   <!-- Fixed Bottom Tab Bar (3 clean tabs) -->
   <nav class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 safe-bottom">
-    <div class="max-w-lg mx-auto grid grid-cols-3 text-[11px] font-semibold">
-      <button type="button" onclick="switchTab('barometer')" id="ntab-barometer" class="py-2 flex flex-col items-center gap-0.5 text-indigo-600">
-        <span class="text-lg leading-none">🌡️</span><span>晴雨表</span>
+    <div class="max-w-lg mx-auto grid grid-cols-3 text-xs font-bold">
+      <button type="button" onclick="switchTab('barometer')" id="ntab-barometer" class="py-2.5 flex flex-col items-center gap-0.5 text-indigo-600">
+        <span class="text-xl leading-none">🌡️</span><span>晴雨表</span>
       </button>
-      <button type="button" onclick="switchTab('cycle')" id="ntab-cycle" class="py-2 flex flex-col items-center gap-0.5 text-slate-500">
-        <span class="text-lg leading-none">🌊</span><span>景氣波浪</span>
+      <button type="button" onclick="switchTab('cycle')" id="ntab-cycle" class="py-2.5 flex flex-col items-center gap-0.5 text-slate-500">
+        <span class="text-xl leading-none">🌊</span><span>景氣波浪</span>
       </button>
-      <button type="button" onclick="switchTab('quotes')" id="ntab-quotes" class="py-2 flex flex-col items-center gap-0.5 text-slate-500">
-        <span class="text-lg leading-none">📈</span><span>參考報價</span>
+      <button type="button" onclick="switchTab('quotes')" id="ntab-quotes" class="py-2.5 flex flex-col items-center gap-0.5 text-slate-500">
+        <span class="text-xl leading-none">📈</span><span>參考報價</span>
       </button>
     </div>
   </nav>
@@ -169,8 +170,8 @@
       ['barometer', 'cycle', 'quotes'].forEach(k => {
         document.getElementById('panel-' + k).classList.toggle('hidden', k !== t);
         document.getElementById('ntab-' + k).className = k === t
-          ? 'py-2 flex flex-col items-center gap-0.5 text-indigo-600'
-          : 'py-2 flex flex-col items-center gap-0.5 text-slate-500';
+          ? 'py-2.5 flex flex-col items-center gap-0.5 text-indigo-600'
+          : 'py-2.5 flex flex-col items-center gap-0.5 text-slate-500';
       });
       const titles = { barometer: '美股大盤晴雨表', cycle: '景氣波浪圖（V3）', quotes: '股票／ETF 參考報價' };
       document.getElementById('header-title').textContent = titles[t] || '總經與報價';
@@ -281,14 +282,14 @@
       document.getElementById('baro-cards').innerHTML = res.details.map(d => {
         const val = d.key === 'icsa' ? Number(d.value).toLocaleString() : Number(d.value).toFixed(2);
         const col = d.s <= 35 ? '#0284c7' : d.s <= 65 ? '#ca8a04' : '#e11d48';
-        return `<div class="card p-3 space-y-1.5">
-          <div class="flex items-center justify-between text-[11px] text-slate-500">
-            <span class="font-semibold truncate">${d.meta.label}</span>
-            <span class="font-mono text-[10px]">${d.s}分</span>
+        return `<div class="card p-3.5 space-y-1.5">
+          <div class="flex items-center justify-between text-xs text-slate-600">
+            <span class="font-bold truncate">${d.meta.label}</span>
+            <span class="font-mono text-[11px] font-semibold">${d.s}分</span>
           </div>
-          <div class="font-mono font-extrabold text-base text-slate-900">${val}<span class="text-xs font-normal text-slate-500 ml-0.5">${d.meta.unit}</span></div>
-          <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full" style="width:${d.s}%;background:${col}"></div></div>
-          <div class="text-[10px] text-slate-400 font-mono">${d.date || ''} · ${d.meta.freq}更</div>
+          <div class="font-mono font-extrabold text-lg text-slate-900">${val}<span class="text-xs font-normal text-slate-500 ml-0.5">${d.meta.unit}</span></div>
+          <div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full" style="width:${d.s}%;background:${col}"></div></div>
+          <div class="text-[11px] text-slate-400 font-mono">${d.date || ''} · ${d.meta.freq}更</div>
         </div>`;
       }).join('');
     }
@@ -369,7 +370,7 @@
           ${isSel ? `<circle cx="${pos.x}" cy="${pos.y}" r="18" fill="${fill}" fill-opacity="0.28" stroke="#0f172a" stroke-width="1.5" stroke-dasharray="3 2"/>` : `<circle cx="${pos.x}" cy="${pos.y}" r="13" fill="${fill}" fill-opacity="0.16"/>`}
           <circle cx="${pos.x}" cy="${pos.y}" r="9.5" fill="${fill}" stroke="${stroke}" stroke-width="${isSel ? 2.6 : 1.8}"/>
           <text x="${pos.x}" y="${pos.y + 3.8}" text-anchor="middle" font-size="10.5" font-weight="900" fill="${txtCol}">${i + 1}</text>
-          <text x="${pos.x}" y="${pos.y + dy}" text-anchor="middle" font-size="11" font-weight="${isSel || isCur ? 800 : 700}" fill="${isCur ? st.textFill : '#1e293b'}" paint-order="stroke" stroke="#fff" stroke-width="3.5" stroke-linejoin="round">${dt}</text>
+          <text x="${pos.x}" y="${pos.y + dy}" text-anchor="middle" font-size="13" font-weight="${isSel || isCur ? 800 : 700}" fill="${isCur ? st.textFill : '#1e293b'}" paint-order="stroke" stroke="#fff" stroke-width="3.5" stroke-linejoin="round">${dt}</text>
           <circle cx="${pos.x}" cy="${pos.y}" r="26" fill="rgba(0,0,0,0.001)"/>
         </g>`;
       }).join('');
@@ -411,9 +412,9 @@
         const isCur = i === history.length - 1;
         const st = phaseStyle[pt.leaderPhase] || phaseStyle.Slowdown;
         const dt = String(pt.date || '').slice(2).replaceAll('-', '.');
-        return `<button type="button" onclick="selectCyclePoint(${i})" class="p-1.5 rounded-lg border text-center transition-colors ${isSel ? 'bg-slate-900 border-slate-900 text-white' : 'bg-slate-50 border-slate-200 text-slate-700'}">
-          <div class="text-[9.5px] font-mono font-bold">${i + 1}·${dt.slice(3)}</div>
-          <div class="text-[10px] font-bold truncate">${st.label.slice(0, 2)}${isCur ? '★' : ''}</div>
+        return `<button type="button" onclick="selectCyclePoint(${i})" class="p-2 rounded-lg border text-center transition-colors ${isSel ? 'bg-slate-900 border-slate-900 text-white' : 'bg-slate-50 border-slate-200 text-slate-700'}">
+          <div class="text-[11px] font-mono font-bold">${i + 1}·${dt.slice(3)}</div>
+          <div class="text-xs font-bold truncate">${st.label.slice(0, 2)}${isCur ? '★' : ''}</div>
         </button>`;
       }).join('');
 
@@ -430,11 +431,11 @@
             <span class="font-mono font-bold">#${state.selectedCycleIdx + 1}　${pt.date}</span>
             <span class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-900 font-bold text-[10.5px]">${pt.leaderZh}${isCur ? ' · 現況' : ''}</span>
           </div>
-          <div class="text-[11px] space-y-0.5">
+          <div class="text-xs space-y-1">
             <div class="text-sky-300 font-bold">總經主軸：水準 ${fmtM(pt.macroLevel)}｜3M動能 ${fmtM(pt.macroMomentum)}</div>
             <div class="font-mono text-slate-300">IP ${fmtS(m.indpro)} · RS ${fmtS(m.rsafs)} · 10-2 ${fmtS(m.t10y2y)} · HY ${Number.isFinite(Number(m.hy)) ? Number(m.hy).toFixed(2) + '%' : '—'}</div>
           </div>
-          <div class="pt-1.5 border-t border-slate-700 grid grid-cols-3 gap-1.5 text-center font-mono text-[10.5px]">
+          <div class="pt-2 border-t border-slate-700 grid grid-cols-3 gap-1.5 text-center font-mono text-xs">
             <div class="p-1.5 rounded-lg ${pt.factorLeader === 'Recovery' ? 'bg-amber-500/25 text-amber-200 font-bold' : 'bg-slate-800 text-slate-300'}"><div>復甦</div><div>${fmtS(sc.Recovery)}</div></div>
             <div class="p-1.5 rounded-lg ${pt.factorLeader === 'Expansion' ? 'bg-rose-500/25 text-rose-200 font-bold' : 'bg-slate-800 text-slate-300'}"><div>擴張</div><div>${fmtS(sc.Expansion)}</div></div>
             <div class="p-1.5 rounded-lg ${pt.factorLeader === 'Defensive' ? 'bg-emerald-500/25 text-emerald-200 font-bold' : 'bg-slate-800 text-slate-300'}"><div>防禦</div><div>${fmtS(sc.Defensive)}</div></div>
@@ -499,17 +500,17 @@
           ? '<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-sky-50 text-sky-700 border border-sky-200">台股</span>'
           : '<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">美股</span>';
 
-        return `<div class="card p-3.5 flex items-center justify-between gap-3">
+        return `<div class="card p-4 flex items-center justify-between gap-3">
           <div class="min-w-0">
             <div class="flex items-center gap-1.5">
-              <span class="font-extrabold text-sm text-slate-900">${q.symbol}</span>
+              <span class="font-extrabold text-base text-slate-900">${q.symbol}</span>
               ${mktTag}
             </div>
-            <div class="text-xs text-slate-500 truncate mt-0.5">${q.name} · <span class="font-mono text-[10.5px] text-slate-400">${q.date || ''}</span></div>
+            <div class="text-sm text-slate-600 truncate mt-0.5">${q.name} · <span class="font-mono text-xs text-slate-400">${q.date || ''}</span></div>
           </div>
           <div class="text-right shrink-0">
-            <div class="font-mono font-extrabold text-sm text-slate-900">${ok ? `${q.currency} ${Number(q.price).toFixed(2)}` : '—'}</div>
-            <div class="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md border font-mono text-[11px] font-bold ${badgeCls}">
+            <div class="font-mono font-extrabold text-base text-slate-900">${ok ? `${q.currency} ${Number(q.price).toFixed(2)}` : '—'}</div>
+            <div class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md border font-mono text-xs font-bold ${badgeCls}">
               <span>${ok ? `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}` : ''}</span>
               <span class="${txtCls}">(${ok ? `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%` : '—'})</span>
             </div>
