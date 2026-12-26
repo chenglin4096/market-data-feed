@@ -34,8 +34,8 @@ export const FACTOR_ETFS = [
   },
   {
     symbol: 'MOM', factor: 'Momentum', zh: '動量因子', phase: 'Expansion',
-    composition: '10% XSMO + 20% XMMO + 80% SPMO（正規化 100%）',
-    components: [{ symbol: 'XSMO', weight: 10 }, { symbol: 'XMMO', weight: 20 }, { symbol: 'SPMO', weight: 80 }]
+    composition: '10% XSMO + 20% XMMO + 70% SPMO',
+    components: [{ symbol: 'XSMO', weight: 10 }, { symbol: 'XMMO', weight: 20 }, { symbol: 'SPMO', weight: 70 }]
   },
   {
     symbol: 'QUAL', factor: 'Quality', zh: '品質因子', phase: 'Slowdown',
