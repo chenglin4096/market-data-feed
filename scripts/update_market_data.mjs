@@ -195,6 +195,159 @@ export function alignAndComputeExcessReturns(spyRows, etfRowsMap) {
   return { asOfDate, baseDate3m, baseDate6m, priceBasis: 'adjclose', etfs };
 }
 
+/**
+ * R2 景氣位階判定（三群平衡＋既有總經濾網）
+ * - Recovery：avg(IVE, IWM)
+ * - Expansion：MTUM
+ * - Defensive：avg(QUAL, USMV, SCHD)；領先時若總經警戒成立則為 Contraction，否則為 Slowdown
+ */
+export function evaluateCyclePhaseR2(etfs, macro = {}) {
+  const scoreBySym = new Map();
+  for (const e of (etfs || [])) {
+    if (Number.isFinite(Number(e?.ex3m)) && Number.isFinite(Number(e?.ex6m))) {
+      scoreBySym.set(e.symbol, Number(e.ex3m) * 0.6 + Number(e.ex6m) * 0.4);
+    }
+  }
+  const avgOf = (syms) => {
+    const vals = syms.map(s => scoreBySym.get(s)).filter(v => Number.isFinite(v));
+    if (!vals.length) return -999;
+    return Number((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2));
+  };
+
+  const scores = {
+    Recovery: avgOf(['IVE', 'IWM']),
+    Expansion: avgOf(['MTUM']),
+    Defensive: avgOf(['QUAL', 'USMV', 'SCHD'])
+  };
+
+  const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+  const [topGroup, topScore] = ranked[0];
+
+  const hy = Number.isFinite(Number(macro.hy)) ? Number(macro.hy) : null;
+  const hyDelta = Number.isFinite(Number(macro.hyDelta)) ? Number(macro.hyDelta) : 0;
+  const indpro = Number.isFinite(Number(macro.indpro)) ? Number(macro.indpro) : null;
+  const t10y2y = Number.isFinite(Number(macro.t10y2y)) ? Number(macro.t10y2y) : null;
+
+  const hyStress = hy !== null && (hy >= 4.2 || hyDelta >= 0.5);
+  const macroCaution = (indpro !== null && indpro < 0) || (t10y2y !== null && t10y2y < 0);
+  const isContractionTrigger = hyStress || macroCaution;
+
+  let phase = topGroup;
+  let zh = topGroup === 'Recovery' ? '復甦期' : '擴張期';
+  if (topGroup === 'Defensive') {
+    phase = isContractionTrigger ? 'Contraction' : 'Slowdown';
+    zh = isContractionTrigger ? '緊縮期' : '放緩期';
+  }
+
+  return {
+    phase,
+    zh,
+    score: topScore,
+    scores,
+    macroUsed: { hy, hyDelta, indpro, t10y2y, hyStress, macroCaution, isContractionTrigger }
+  };
+}
+
+/**
+ * 回推近一年 4 個 3M 滾動季度點＋現況點（共 5 點，遞增排序）
+ * 需要至少 18 個月歷史股價才能完整算出 12 個月前的 6M 超額報酬；不足之早點位會安全略過。
+ */
+export function alignAndComputeCycleHistory(spyRows, etfRowsMap, macroSeries = {}, quarterCount = 4) {
+  const toMap = (rows) => {
+    const m = new Map();
+    for (const r of (rows || [])) {
+      const dt = String(r?.date || '').slice(0, 10);
+      const px = Number(r?.close);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dt) && Number.isFinite(px) && px > 0) m.set(dt, px);
+    }
+    return m;
+  };
+  const spyMap = toMap(spyRows);
+  const etfMaps = FACTOR_ETFS.map(e => ({ meta: e, map: toMap(etfRowsMap[e.symbol]) }));
+  const validMaps = etfMaps.filter(x => x.map.size >= 100);
+  if (spyMap.size < 100 || validMaps.length === 0) return [];
+
+  const commonDatesDesc = Array.from(spyMap.keys())
+    .filter(d => validMaps.every(x => x.map.has(d)))
+    .sort((a, b) => b.localeCompare(a));
+  if (commonDatesDesc.length < 2) return [];
+
+  const hyDesc = (macroSeries.hyObs || [])
+    .filter(o => /^\d{4}-\d{2}-\d{2}$/.test(String(o?.date || '')) && Number.isFinite(Number(o?.value)))
+    .map(o => ({ date: String(o.date).slice(0, 10), value: Number(o.value) }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const indproYoYDesc = (macroSeries.indproYoY || [])
+    .filter(o => /^\d{4}-\d{2}-\d{2}$/.test(String(o?.date || '')) && Number.isFinite(Number(o?.value)))
+    .map(o => ({ date: String(o.date).slice(0, 10), value: Number(o.value) }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const t10Desc = (macroSeries.t10y2yObs || [])
+    .filter(o => /^\d{4}-\d{2}-\d{2}$/.test(String(o?.date || '')) && Number.isFinite(Number(o?.value)))
+    .map(o => ({ date: String(o.date).slice(0, 10), value: Number(o.value) }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  const getMacroAt = (dt) => {
+    const hyIdx = hyDesc.findIndex(o => o.date <= dt);
+    const hy = hyIdx >= 0 ? Number(hyDesc[hyIdx].value.toFixed(2)) : null;
+    const hyPrevObj = hyIdx >= 0 ? hyDesc[Math.min(hyIdx + 20, hyDesc.length - 1)] : null;
+    const hyDelta = (hy !== null && hyPrevObj) ? Number((hy - hyPrevObj.value).toFixed(2)) : 0;
+    const indpro = indproYoYDesc.find(o => o.date <= dt)?.value ?? null;
+    const t10y2y = t10Desc.find(o => o.date <= dt)?.value ?? null;
+    return { hy, hyDelta, indpro: indpro !== null ? Number(indpro.toFixed(2)) : null, t10y2y: t10y2y !== null ? Number(t10y2y.toFixed(2)) : null };
+  };
+
+  const latestDate = commonDatesDesc[0];
+  const findMonthsAgo = (anchorIso, monthsAgo) => {
+    const d = new Date(`${anchorIso}T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() - monthsAgo);
+    const target = d.toISOString().slice(0, 10);
+    return commonDatesDesc.find(dt => dt <= target) || null;
+  };
+
+  const points = [];
+  for (let q = quarterCount; q >= 0; q--) {
+    const asOfDate = q === 0 ? latestDate : findMonthsAgo(latestDate, q * 3);
+    if (!asOfDate) continue;
+    const baseDate3m = findMonthsAgo(asOfDate, 3);
+    const baseDate6m = findMonthsAgo(asOfDate, 6);
+    if (!baseDate3m || !baseDate6m) continue;
+
+    const spyEnd = spyMap.get(asOfDate);
+    const spy3m = (spyEnd / spyMap.get(baseDate3m) - 1) * 100;
+    const spy6m = (spyEnd / spyMap.get(baseDate6m) - 1) * 100;
+
+    const etfs = etfMaps.map(({ meta, map }) => {
+      if (!map.has(asOfDate) || !map.has(baseDate3m) || !map.has(baseDate6m)) {
+        return { ...meta, ex3m: null, ex6m: null };
+      }
+      const end = map.get(asOfDate);
+      return {
+        ...meta,
+        ex3m: Number((((end / map.get(baseDate3m) - 1) * 100) - spy3m).toFixed(2)),
+        ex6m: Number((((end / map.get(baseDate6m) - 1) * 100) - spy6m).toFixed(2))
+      };
+    });
+
+    const macro = getMacroAt(asOfDate);
+    const ev = evaluateCyclePhaseR2(etfs, macro);
+    points.push({
+      date: asOfDate,
+      baseDate3m,
+      baseDate6m,
+      leaderPhase: ev.phase,
+      leaderZh: ev.zh,
+      leaderScore: ev.score,
+      scores: ev.scores,
+      macro: {
+        hy: macro.hy,
+        hyDelta: macro.hyDelta,
+        indpro: macro.indpro,
+        t10y2y: macro.t10y2y
+      }
+    });
+  }
+  return points;
+}
+
 export function parseFredCsv(csvText) {
   if (typeof csvText !== 'string' || !csvText.trim()) return [];
   const lines = csvText.trim().split(/\r?\n/);
@@ -381,7 +534,7 @@ async function fetchForwardPe() {
 }
 
 async function fetchYahooAdjHistory(symbol) {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1y&interval=1d`;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=2y&interval=1d`;
   const json = await fetchJsonWithTimeout(url);
   const res0 = json?.chart?.result?.[0];
   const ts = res0?.timestamp;
@@ -454,16 +607,18 @@ async function main() {
     { key: 'indpro',  id: 'INDPRO',  limit: 40,  mode: 'yoy' },
     { key: 'rsafs',   id: 'RSAFS',   limit: 40,  mode: 'yoy' },
     { key: 'unrate',  id: 'UNRATE',  limit: 30,  mode: 'latest' },
-    { key: 't10y2y',  id: 'T10Y2Y',  limit: 420, mode: 'max' },
+    { key: 't10y2y',  id: 'T10Y2Y',  limit: 520, mode: 'max' },
     { key: 'stlfsi4', id: 'STLFSI4', limit: 120, mode: 'max' },
     { key: 'vix',     id: 'VIXCLS',  limit: 420, mode: 'max', withMax3m: true }
   ];
+  const macroSeries = { hyObs: [], indproYoY: [], t10y2yObs: [] };
   for (const j of fredJobs) {
     try {
       const { obs: raw, provider } = await fetchFred(j.id, fredKey, j.limit);
       if (j.mode === 'yoy') {
         const yoy = calcStrictYoYSeries(raw);
         if (yoy.length === 0) throw new Error('YoY 配對不足 13 個月');
+        if (j.key === 'indpro') macroSeries.indproYoY = yoy.map(r => ({ date: r.date, value: r.value }));
         const latest = yoy[yoy.length - 1];
         applyWithGuard(j.key, {
           value: latest.value,
@@ -474,6 +629,7 @@ async function main() {
       } else {
         const validDesc = filterValidObs(raw);
         if (validDesc.length === 0) throw new Error('無有效觀察值');
+        if (j.key === 't10y2y') macroSeries.t10y2yObs = validDesc;
         const latest = validDesc[0];
         const hist = j.mode === 'max' ? aggregateMonthlyMaxWithLatest(raw, 18) : aggregateMonthlyLatest(raw, 18);
         applyWithGuard(j.key, {
@@ -497,11 +653,12 @@ async function main() {
     applyWithGuard('fwdpe', null, String(err.message || err));
   }
 
-  // 高收益債利差（支援 FRED API 與官方公開 CSV 備援）
+  // 高收益債利差（支援 FRED API 與官方公開 CSV 備援，抓 520 日以支援近一年回推）
   let hySpread = prev?.cycleRotation?.hySpread || { value: null, prev: null, date: null, status: 'error', error: '尚無資料' };
   try {
-    const { obs: rawHy } = await fetchFred('BAMLH0A0HYM2', fredKey, 35);
+    const { obs: rawHy } = await fetchFred('BAMLH0A0HYM2', fredKey, 520);
     const validHy = filterValidObs(rawHy);
+    macroSeries.hyObs = validHy;
     if (validHy.length >= 2) {
       const check = validateIndicatorValue('hySpread', validHy[0].value, hySpread.value, validHy[0].date);
       if (check.ok) {
@@ -538,7 +695,8 @@ async function main() {
     }
     const aligned = alignAndComputeExcessReturns(spyRows, etfRowsMap);
     if (aligned) {
-      cycleRotation = { ...aligned, hySpread };
+      const history = alignAndComputeCycleHistory(spyRows, etfRowsMap, macroSeries, 4);
+      cycleRotation = { ...aligned, ruleVersion: 'r2-macro-filter', hySpread, history };
     } else {
       warnings.push('ETF 共同交易日對齊失敗，保留前次有效輪動資料');
     }
