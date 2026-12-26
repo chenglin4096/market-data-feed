@@ -294,21 +294,30 @@
     }
 
     function buildGaugeSvg(score, level) {
-      const cx = 150, cy = 135, r = 100;
+      const cx = 150, cy = 140, r = 105;
       const deg = 180 - (score / 100) * 180;
       const rad = (deg * Math.PI) / 180;
-      const nx = cx + (r - 16) * Math.cos(rad);
-      const ny = cy - (r - 16) * Math.sin(rad);
-      const arc = (p0, p1, color) => {
-        const a0 = Math.PI - p0 * Math.PI, a1 = Math.PI - p1 * Math.PI;
-        return `<path d="M ${(cx + r * Math.cos(a0)).toFixed(1)} ${(cy - r * Math.sin(a0)).toFixed(1)} A ${r} ${r} 0 0 1 ${(cx + r * Math.cos(a1)).toFixed(1)} ${(cy - r * Math.sin(a1)).toFixed(1)}" fill="none" stroke="${color}" stroke-width="20"/>`;
-      };
-      return `<svg viewBox="0 0 300 165" class="w-full">
-        ${arc(0,0.2,'#0284c7')}${arc(0.2,0.4,'#10b981')}${arc(0.4,0.6,'#eab308')}${arc(0.6,0.8,'#f97316')}${arc(0.8,1,'#e11d48')}
+      const nx = cx + (r - 18) * Math.cos(rad);
+      const ny = cy - (r - 18) * Math.sin(rad);
+      const xStart = cx - r, xEnd = cx + r;
+
+      return `<svg viewBox="0 0 300 175" class="w-full">
+        <defs>
+          <linearGradient id="mobBaroGrad" x1="${xStart}" y1="${cy}" x2="${xEnd}" y2="${cy}" gradientUnits="userSpaceOnUse">
+            <stop offset="0%"   stop-color="#2563eb"/>
+            <stop offset="25%"  stop-color="#0d9488"/>
+            <stop offset="50%"  stop-color="#84cc16"/>
+            <stop offset="75%"  stop-color="#f59e0b"/>
+            <stop offset="100%" stop-color="#e11d48"/>
+          </linearGradient>
+        </defs>
+        <path d="M ${xStart} ${cy} A ${r} ${r} 0 0 1 ${xEnd} ${cy}" fill="none" stroke="url(#mobBaroGrad)" stroke-width="24" stroke-linecap="round"/>
         <line x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
         <circle cx="${cx}" cy="${cy}" r="8" fill="#0f172a"/>
-        <text x="${cx}" y="${cy - 30}" text-anchor="middle" font-size="34" font-weight="900" fill="${level.color}">${score}</text>
-        <text x="${cx}" y="${cy + 24}" text-anchor="middle" font-size="13" font-weight="800" fill="${level.color}">${level.name}</text>
+        <circle cx="${cx}" cy="${cy}" r="3.5" fill="#ffffff"/>
+        <text x="${cx}" y="${cy + 28}" text-anchor="middle" font-size="28" font-weight="800" font-family="monospace" fill="${level.color}">${score}</text>
+        <text x="32" y="${cy + 20}" text-anchor="middle" font-size="10" fill="#64748b">低迷 0</text>
+        <text x="268" y="${cy + 20}" text-anchor="middle" font-size="10" fill="#64748b">100 熱絡</text>
       </svg>`;
     }
 
@@ -326,21 +335,25 @@
         ? 'px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200'
         : 'px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200';
       document.getElementById('baro-gauge-box').innerHTML = buildGaugeSvg(res.total, res.level);
-      document.getElementById('baro-level-desc').textContent = res.level.desc;
+      document.getElementById('baro-level-desc').innerHTML = `
+        <div class="font-bold text-slate-900 mb-0.5">${res.level.name}（${res.total} / 100）</div>
+        <div class="text-xs text-slate-600">${res.level.desc}</div>
+        <div class="mt-2.5 h-2 rounded-full w-full" style="background:linear-gradient(90deg,#2563eb 0%,#0d9488 25%,#84cc16 50%,#f59e0b 75%,#e11d48 100%)"></div>
+        <div class="mt-1 flex justify-between text-[10px] text-slate-400 font-medium"><span>0 極度低迷</span><span>41-60 常態</span><span>100 過熱思危</span></div>`;
       document.getElementById('baro-updated').textContent = state.data?.generatedAt
         ? `資料時間：${new Date(state.data.generatedAt).toLocaleString('zh-TW')}`
         : '';
 
       document.getElementById('baro-cards').innerHTML = res.details.map(d => {
         const val = d.key === 'icsa' ? Number(d.value).toLocaleString() : Number(d.value).toFixed(2);
-        const col = d.s <= 35 ? '#0284c7' : d.s <= 65 ? '#ca8a04' : '#e11d48';
+        const bgSize = d.s > 0 ? `${(10000 / d.s).toFixed(1)}% 100%` : '100% 100%';
         return `<div class="card p-3.5 space-y-1.5">
           <div class="flex items-center justify-between text-xs text-slate-600">
             <span class="font-bold truncate">${d.meta.label}</span>
             <span class="font-mono text-[11px] font-semibold">${d.s}分</span>
           </div>
           <div class="font-mono font-extrabold text-lg text-slate-900">${val}<span class="text-xs font-normal text-slate-500 ml-0.5">${d.meta.unit}</span></div>
-          <div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full" style="width:${d.s}%;background:${col}"></div></div>
+          <div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full" style="width:${d.s}%;background:linear-gradient(90deg,#2563eb 0%,#0d9488 25%,#84cc16 50%,#f59e0b 75%,#e11d48 100%);background-size:${bgSize};background-position:left center"></div></div>
           <div class="text-[11px] text-slate-400 font-mono">${d.date || ''} · ${d.meta.freq}更</div>
         </div>`;
       }).join('');
