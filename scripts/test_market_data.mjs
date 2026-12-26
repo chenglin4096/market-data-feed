@@ -16,6 +16,7 @@ import {
   computeMacroLevel,
   evaluateCyclePhaseV3,
   alignAndComputeCycleHistory,
+  extractQuoteFromYahooChart,
   parseFredCsv,
   extractForwardPePoints
 } from './update_market_data.mjs';
@@ -260,6 +261,27 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
   assert.equal(ex.factorLeader, 'Expansion');
   assert.equal(ex.scores.Expansion, 2.6);
   assert.ok(computeMacroLevel(highMacro) > 0 && computeMacroLevel(lowMacro) < 0);
+}
+
+// 11. 公開參考報價解析與隱私邊界（不得含 shares/avgCost 等欄位）
+{
+  const fakeChart = {
+    chart: {
+      result: [{
+        meta: { regularMarketPrice: 105 },
+        timestamp: [1766534400, 1766620800], // 2025-12-24, 2025-12-25
+        indicators: { quote: [{ close: [100, 105] }] }
+      }]
+    }
+  };
+  const q = extractQuoteFromYahooChart(fakeChart, { symbol: 'VOO', name: '標普500指數', market: 'US', currency: 'USD' });
+  assert.equal(q.price, 105);
+  assert.equal(q.prevClose, 100);
+  assert.equal(q.change, 5);
+  assert.equal(q.changePct, 5);
+  for (const bad of ['shares', 'avgCost', 'costTwd', 'mktTwd', 'pnlTwd']) {
+    assert.equal(bad in q, false, `公開報價禁止出現欄位：${bad}`);
+  }
 }
 
 console.log('ALL_MARKET_DATA_TESTS_PASSED');

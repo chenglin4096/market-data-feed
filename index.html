@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="總經與報價" />
+  <title>美股晴雨表・景氣波浪・參考報價（公開版）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+    .safe-top { padding-top: max(12px, env(safe-area-inset-top)); }
+    .safe-bottom { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+    .main-pad { padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen main-pad">
+
+  <!-- Sticky Top Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-2.5 safe-top">
+    <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <div class="flex items-center gap-1.5">
+          <h1 id="header-title" class="text-sm font-extrabold text-slate-900 truncate">美股大盤晴雨表</h1>
+          <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">純公開資料</span>
+        </div>
+        <div id="header-sub" class="text-[10.5px] text-slate-400 truncate">載入最新公開快照中...</div>
+      </div>
+      <button id="btn-sync" type="button" onclick="loadMarketData(false)" class="px-3 py-1.5 rounded-lg bg-indigo-600 active:bg-indigo-700 text-white text-xs font-bold shrink-0">
+        ⟳ 更新
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-lg mx-auto px-3.5 pt-3 space-y-3">
+    <div id="toast" class="hidden p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-medium text-center"></div>
+
+    <!-- TAB 1: BAROMETER -->
+    <section id="panel-barometer" class="space-y-3">
+      <div class="card p-4 text-center space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-bold text-slate-800">美股大盤晴雨表</span>
+          <span id="baro-health-pill" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 text-slate-600">載入中</span>
+        </div>
+        <div id="baro-gauge-box" class="max-w-[260px] mx-auto"></div>
+        <div id="baro-level-desc" class="text-xs text-slate-600 leading-relaxed px-2"></div>
+        <div id="baro-updated" class="text-[10.5px] text-slate-400"></div>
+      </div>
+      <div id="baro-cards" class="grid grid-cols-2 gap-2.5"></div>
+    </section>
+
+    <!-- TAB 2: CYCLE WAVE (V3) -->
+    <section id="panel-cycle" class="hidden space-y-3">
+      <div class="card p-3.5 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-1.5">
+          <div class="text-sm font-extrabold text-slate-900">景氣波浪圖（V3）</div>
+          <div class="flex flex-wrap gap-1">
+            <span id="cycle-phase-badge" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200"></span>
+            <span id="cycle-macro-badge" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"></span>
+          </div>
+        </div>
+        <div class="text-[10.5px] text-slate-500">主軸：總經領先時鐘（水準×3M動能）｜輔助：平滑因子（0.3×3M+0.7×6M）</div>
+        <div id="cycle-svg-box" class="w-full rounded-xl overflow-hidden border border-slate-100 bg-white"></div>
+        <div id="cycle-timeline" class="grid grid-cols-5 gap-1"></div>
+        <div id="cycle-detail-card" class="p-3 rounded-xl bg-slate-900 text-white text-xs space-y-1.5"></div>
+      </div>
+
+      <div class="card p-3.5 space-y-2">
+        <div class="text-xs font-bold text-slate-800">🧭 目前位階判讀</div>
+        <div id="cycle-stance" class="text-xs text-slate-700 leading-relaxed space-y-1.5"></div>
+      </div>
+
+      <div class="card p-3.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-800">因子超額報酬（相對 SPY）</span>
+          <span id="cycle-asof" class="text-[10.5px] text-slate-400 font-mono"></span>
+        </div>
+        <div id="cycle-etf-list" class="divide-y divide-slate-100 text-xs"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PUBLIC QUOTES (NO SHARES / COST / CASH / DEBT) -->
+    <section id="panel-quotes" class="hidden space-y-3">
+      <div id="fx-banner" class="card p-3 flex items-center justify-between text-xs bg-slate-50">
+        <span class="font-semibold text-slate-600">參考匯率 USD / TWD</span>
+        <span id="fx-val" class="font-mono font-extrabold text-slate-900">—</span>
+      </div>
+
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex gap-1.5 overflow-x-auto no-scrollbar text-xs">
+          <button type="button" onclick="setMarketFilter('all')" id="mf-all" class="px-3 py-1.5 rounded-full font-bold bg-indigo-600 text-white shrink-0">全部</button>
+          <button type="button" onclick="setMarketFilter('US')" id="mf-US" class="px-3 py-1.5 rounded-full font-semibold bg-white border border-slate-200 text-slate-600 shrink-0">美股</button>
+          <button type="button" onclick="setMarketFilter('TW')" id="mf-TW" class="px-3 py-1.5 rounded-full font-semibold bg-white border border-slate-200 text-slate-600 shrink-0">台股</button>
+        </div>
+        <select id="quote-sort" onchange="renderQuotes()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 shrink-0">
+          <option value="pct-desc">漲跌幅 高→低</option>
+          <option value="pct-asc">漲跌幅 低→高</option>
+          <option value="symbol">代號 A→Z</option>
+        </select>
+      </div>
+
+      <div id="quotes-list" class="space-y-2"></div>
+      <div class="text-[10.5px] text-center text-slate-400 leading-relaxed pt-1">
+        僅顯示公開股票／ETF 之參考市價與當日漲跌幅<br>不含任何個人股數、成本、市值、現金或負債資訊
+      </div>
+    </section>
+  </main>
+
+  <!-- Fixed Bottom Tab Bar (3 clean tabs) -->
+  <nav class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 safe-bottom">
+    <div class="max-w-lg mx-auto grid grid-cols-3 text-[11px] font-semibold">
+      <button type="button" onclick="switchTab('barometer')" id="ntab-barometer" class="py-2 flex flex-col items-center gap-0.5 text-indigo-600">
+        <span class="text-lg leading-none">🌡️</span><span>晴雨表</span>
+      </button>
+      <button type="button" onclick="switchTab('cycle')" id="ntab-cycle" class="py-2 flex flex-col items-center gap-0.5 text-slate-500">
+        <span class="text-lg leading-none">🌊</span><span>景氣波浪</span>
+      </button>
+      <button type="button" onclick="switchTab('quotes')" id="ntab-quotes" class="py-2 flex flex-col items-center gap-0.5 text-slate-500">
+        <span class="text-lg leading-none">📈</span><span>參考報價</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    const PUBLIC_MARKET_URL = 'https://raw.githubusercontent.com/chenglin4096/market-data-feed/main/data/market-data.json';
+
+    const BARO_LABELS = {
+      icsa:    { label: '初領失業金', unit: '人', freq: '週' },
+      indpro:  { label: '工業生產年增', unit: '%', freq: '月' },
+      rsafs:   { label: '零售銷售年增', unit: '%', freq: '月' },
+      unrate:  { label: '美國失業率', unit: '%', freq: '月' },
+      t10y2y:  { label: '10Y-2Y 利差', unit: '%', freq: '日' },
+      stlfsi4: { label: '金融壓力指數', unit: 'σ', freq: '週' },
+      vix:     { label: 'VIX 恐慌指數', unit: '', freq: '日' },
+      fwdpe:   { label: 'S&P500 前瞻PE', unit: 'x', freq: '日' }
+    };
+
+    let state = {
+      data: null,
+      tab: 'barometer',
+      marketFilter: 'all',
+      selectedCycleIdx: null
+    };
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    function switchTab(t) {
+      state.tab = t;
+      ['barometer', 'cycle', 'quotes'].forEach(k => {
+        document.getElementById('panel-' + k).classList.toggle('hidden', k !== t);
+        document.getElementById('ntab-' + k).className = k === t
+          ? 'py-2 flex flex-col items-center gap-0.5 text-indigo-600'
+          : 'py-2 flex flex-col items-center gap-0.5 text-slate-500';
+      });
+      const titles = { barometer: '美股大盤晴雨表', cycle: '景氣波浪圖（V3）', quotes: '股票／ETF 參考報價' };
+      document.getElementById('header-title').textContent = titles[t] || '總經與報價';
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    function setMarketFilter(f) {
+      state.marketFilter = f;
+      ['all', 'US', 'TW'].forEach(k => {
+        document.getElementById('mf-' + k).className = k === f
+          ? 'px-3 py-1.5 rounded-full font-bold bg-indigo-600 text-white shrink-0'
+          : 'px-3 py-1.5 rounded-full font-semibold bg-white border border-slate-200 text-slate-600 shrink-0';
+      });
+      renderQuotes();
+    }
+
+    async function loadMarketData(silent = true) {
+      const btn = document.getElementById('btn-sync');
+      btn.disabled = true;
+      btn.textContent = '更新中';
+      try {
+        const res = await fetch(`${PUBLIC_MARKET_URL}?_=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        if (!json?.indicators || !json?.cycleRotation) throw new Error('公開快照格式不符');
+        state.data = json;
+        renderAll();
+        const dtStr = json.generatedAt ? new Date(json.generatedAt).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+        document.getElementById('header-sub').textContent = `公開快照更新：${dtStr}（免登入・無個資）`;
+        if (!silent) toast('✓ 已同步最新總經、景氣與參考報價');
+      } catch (err) {
+        document.getElementById('header-sub').textContent = `更新失敗：${err.message || err}`;
+        if (!silent) toast(`⚠️ 更新失敗：${err.message || err}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '⟳ 更新';
+      }
+    }
+
+    // ===== Barometer =====
+    function clampScore(v) { return Math.max(0, Math.min(100, Math.round(v))); }
+
+    function scoreBaro(items) {
+      const specs = [
+        { key: 'icsa',    w: 12, s: clampScore(100 - ((items.icsa.value - 190000) / (380000 - 190000)) * 100) },
+        { key: 'indpro',  w: 12, s: clampScore(((items.indpro.value + 4) / 9) * 100) },
+        { key: 'rsafs',   w: 12, s: clampScore(((items.rsafs.value + 2) / 9) * 100) },
+        { key: 'unrate',  w: 12, s: clampScore(100 - ((items.unrate.value - 3.4) / 3.1) * 100) },
+        { key: 't10y2y',  w: 12, s: clampScore(((items.t10y2y.value + 1.0) / 2.5) * 100) },
+        { key: 'stlfsi4', w: 13, s: clampScore(100 - ((items.stlfsi4.value + 1.0) / 3.0) * 100) },
+        { key: 'vix',     w: 13, s: clampScore(100 - ((items.vix.value - 11) / 27) * 100) },
+        { key: 'fwdpe',   w: 14, s: clampScore(((items.fwdpe.value - 14) / 12) * 100) }
+      ];
+      let wSum = 0, wTot = 0;
+      const details = specs.map(sp => {
+        const it = items[sp.key];
+        if (it && Number.isFinite(Number(it.value))) { wSum += sp.s * sp.w; wTot += sp.w; }
+        return { ...sp, ...(it || {}), meta: BARO_LABELS[sp.key] };
+      });
+      const total = wTot > 0 ? Math.round(wSum / wTot) : 50;
+      let level = { name: '中性常態', color: '#ca8a04', desc: '景氣與風險指標均衡，維持紀律配置。' };
+      if (total <= 20) level = { name: '極度低迷', color: '#0284c7', desc: '恐慌高漲或總經偏弱，對長線投資人反而是分批布局區。' };
+      else if (total <= 40) level = { name: '偏冷保守', color: '#059669', desc: '部分指標降溫，適合定期定額、保留彈性。' };
+      else if (total <= 60) level = { name: '中性常態', color: '#ca8a04', desc: '景氣與風險指標均衡，維持目標權重。' };
+      else if (total <= 80) level = { name: '偏熱警戒', color: '#ea580c', desc: '市場偏強，建議檢視槓桿與安全邊際。' };
+      else level = { name: '過熱思危', color: '#e11d48', desc: '情緒高度樂觀，留意追高與現金緩衝。' };
+      return { total, level, details };
+    }
+
+    function buildGaugeSvg(score, level) {
+      const cx = 150, cy = 135, r = 100;
+      const deg = 180 - (score / 100) * 180;
+      const rad = (deg * Math.PI) / 180;
+      const nx = cx + (r - 16) * Math.cos(rad);
+      const ny = cy - (r - 16) * Math.sin(rad);
+      const arc = (p0, p1, color) => {
+        const a0 = Math.PI - p0 * Math.PI, a1 = Math.PI - p1 * Math.PI;
+        return `<path d="M ${(cx + r * Math.cos(a0)).toFixed(1)} ${(cy - r * Math.sin(a0)).toFixed(1)} A ${r} ${r} 0 0 1 ${(cx + r * Math.cos(a1)).toFixed(1)} ${(cy - r * Math.sin(a1)).toFixed(1)}" fill="none" stroke="${color}" stroke-width="20"/>`;
+      };
+      return `<svg viewBox="0 0 300 165" class="w-full">
+        ${arc(0,0.2,'#0284c7')}${arc(0.2,0.4,'#10b981')}${arc(0.4,0.6,'#eab308')}${arc(0.6,0.8,'#f97316')}${arc(0.8,1,'#e11d48')}
+        <line x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="${cx}" cy="${cy}" r="8" fill="#0f172a"/>
+        <text x="${cx}" y="${cy - 30}" text-anchor="middle" font-size="34" font-weight="900" fill="${level.color}">${score}</text>
+        <text x="${cx}" y="${cy + 24}" text-anchor="middle" font-size="13" font-weight="800" fill="${level.color}">${level.name}</text>
+      </svg>`;
+    }
+
+    function renderBarometer() {
+      const items = state.data?.indicators;
+      if (!items) {
+        document.getElementById('baro-cards').innerHTML = `<div class="col-span-2 card p-4 text-center text-xs text-slate-400">載入公開指標中...</div>`;
+        return;
+      }
+      const res = scoreBaro(items);
+      const okCnt = state.data?.health?.okCount ?? 0;
+      const pill = document.getElementById('baro-health-pill');
+      pill.textContent = okCnt >= 8 ? '健康 8/8' : `正常 ${okCnt}/8`;
+      pill.className = okCnt >= 8
+        ? 'px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200'
+        : 'px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200';
+      document.getElementById('baro-gauge-box').innerHTML = buildGaugeSvg(res.total, res.level);
+      document.getElementById('baro-level-desc').textContent = res.level.desc;
+      document.getElementById('baro-updated').textContent = state.data?.generatedAt
+        ? `資料時間：${new Date(state.data.generatedAt).toLocaleString('zh-TW')}`
+        : '';
+
+      document.getElementById('baro-cards').innerHTML = res.details.map(d => {
+        const val = d.key === 'icsa' ? Number(d.value).toLocaleString() : Number(d.value).toFixed(2);
+        const col = d.s <= 35 ? '#0284c7' : d.s <= 65 ? '#ca8a04' : '#e11d48';
+        return `<div class="card p-3 space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] text-slate-500">
+            <span class="font-semibold truncate">${d.meta.label}</span>
+            <span class="font-mono text-[10px]">${d.s}分</span>
+          </div>
+          <div class="font-mono font-extrabold text-base text-slate-900">${val}<span class="text-xs font-normal text-slate-500 ml-0.5">${d.meta.unit}</span></div>
+          <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full" style="width:${d.s}%;background:${col}"></div></div>
+          <div class="text-[10px] text-slate-400 font-mono">${d.date || ''} · ${d.meta.freq}更</div>
+        </div>`;
+      }).join('');
+    }
+
+    // ===== Cycle Wave (V3) =====
+    function getWavePt(targetX) {
+      const segs = [
+        [{ x: 25, y: 250 }, { x: 85, y: 286 }, { x: 155, y: 263 }, { x: 225, y: 216 }],
+        [{ x: 225, y: 216 }, { x: 290, y: 174 }, { x: 365, y: 166 }, { x: 435, y: 178 }],
+        [{ x: 435, y: 178 }, { x: 505, y: 190 }, { x: 575, y: 233 }, { x: 675, y: 274 }]
+      ];
+      let best = { x: 25, y: 250, dx: Infinity };
+      for (const [p0, p1, p2, p3] of segs) {
+        for (let i = 0; i <= 250; i++) {
+          const t = i / 250, mt = 1 - t;
+          const x = mt ** 3 * p0.x + 3 * mt ** 2 * t * p1.x + 3 * mt * t ** 2 * p2.x + t ** 3 * p3.x;
+          const y = mt ** 3 * p0.y + 3 * mt ** 2 * t * p1.y + 3 * mt * t ** 2 * p2.y + t ** 3 * p3.y;
+          const dx = Math.abs(x - targetX);
+          if (dx < best.dx) best = { x, y, dx };
+        }
+      }
+      return { x: Number(best.x.toFixed(1)), y: Number(best.y.toFixed(1)) };
+    }
+
+    function selectCyclePoint(idx) {
+      state.selectedCycleIdx = idx;
+      renderCycle();
+    }
+
+    function renderCycle() {
+      const cr = state.data?.cycleRotation;
+      if (!cr) return;
+      const history = Array.isArray(cr.history) ? cr.history : [];
+      if (history.length > 0 && (state.selectedCycleIdx === null || state.selectedCycleIdx >= history.length)) {
+        state.selectedCycleIdx = history.length - 1;
+      }
+      const mc = cr.macroClock || {};
+      const curPhase = mc.phase || history[history.length - 1]?.leaderPhase || 'Slowdown';
+      const curZh = mc.zh || ({ Recovery: '復甦期', Expansion: '擴張期', Slowdown: '放緩期', Contraction: '緊縮期' }[curPhase]);
+      document.getElementById('cycle-phase-badge').textContent = `總經：${curZh}`;
+      document.getElementById('cycle-macro-badge').textContent = mc.factorLeaderZh ? `因子：${mc.factorLeaderZh.split('（')[0]}` : 'V3 時鐘';
+      document.getElementById('cycle-asof').textContent = cr.asOfDate || '';
+
+      const phaseStyle = {
+        Recovery:    { color: '#eab308', textFill: '#854d0e', numFill: '#0f172a', label: '復甦期' },
+        Expansion:   { color: '#f43f5e', textFill: '#be123c', numFill: '#ffffff', label: '擴張期' },
+        Slowdown:    { color: '#f59e0b', textFill: '#b45309', numFill: '#0f172a', label: '放緩期' },
+        Contraction: { color: '#059669', textFill: '#047857', numFill: '#ffffff', label: '緊縮期' }
+      };
+      const phaseSlots = {
+        Recovery:    { 1: [96],  2: [64, 134], 3: [44, 98, 150], 4: [40, 76, 114, 150], 5: [36, 66, 96, 126, 154] },
+        Expansion:   { 1: [264], 2: [228, 304], 3: [208, 264, 320], 4: [204, 244, 284, 324], 5: [200, 232, 264, 296, 328] },
+        Slowdown:    { 1: [438], 2: [398, 480], 3: [378, 438, 496], 4: [378, 418, 458, 498], 5: [374, 406, 438, 470, 502] },
+        Contraction: { 1: [610], 2: [572, 646], 3: [558, 610, 658], 4: [552, 590, 628, 662], 5: [548, 578, 608, 636, 664] }
+      };
+      const counts = { Recovery: 0, Expansion: 0, Slowdown: 0, Contraction: 0 };
+      history.forEach(pt => { if (counts[pt.leaderPhase] !== undefined) counts[pt.leaderPhase]++; });
+      const used = { Recovery: 0, Expansion: 0, Slowdown: 0, Contraction: 0 };
+
+      const markers = history.map((pt, i) => {
+        const cnt = Math.min(5, counts[pt.leaderPhase] || 1);
+        const sIdx = used[pt.leaderPhase]++;
+        const tx = phaseSlots[pt.leaderPhase][cnt][Math.min(sIdx, cnt - 1)];
+        const pos = getWavePt(tx);
+        const isCur = i === history.length - 1;
+        const isSel = i === state.selectedCycleIdx;
+        const st = phaseStyle[pt.leaderPhase] || phaseStyle.Slowdown;
+        const dt = String(pt.date || '').slice(2).replaceAll('-', '.');
+        const dy = cnt >= 3 && sIdx % 2 === 1 ? 45 : 30;
+        const fill = isCur ? st.color : '#3b82f6';
+        const stroke = isSel ? '#0f172a' : (isCur ? '#0f172a' : '#1e3a8a');
+        const txtCol = isCur ? st.numFill : '#ffffff';
+
+        return `<g onclick="selectCyclePoint(${i})" style="cursor:pointer">
+          ${isCur ? `<line x1="${pos.x}" y1="${pos.y - 10}" x2="${pos.x}" y2="${pos.y - 23}" stroke="#0f172a" stroke-width="1.8" stroke-dasharray="2 2"/>
+            <rect x="${pos.x - 46}" y="${pos.y - 45}" width="92" height="22" rx="11" fill="#0f172a"/>
+            <text x="${pos.x}" y="${pos.y - 30}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">📍 ${st.label}</text>` : ''}
+          ${isSel ? `<circle cx="${pos.x}" cy="${pos.y}" r="18" fill="${fill}" fill-opacity="0.28" stroke="#0f172a" stroke-width="1.5" stroke-dasharray="3 2"/>` : `<circle cx="${pos.x}" cy="${pos.y}" r="13" fill="${fill}" fill-opacity="0.16"/>`}
+          <circle cx="${pos.x}" cy="${pos.y}" r="9.5" fill="${fill}" stroke="${stroke}" stroke-width="${isSel ? 2.6 : 1.8}"/>
+          <text x="${pos.x}" y="${pos.y + 3.8}" text-anchor="middle" font-size="10.5" font-weight="900" fill="${txtCol}">${i + 1}</text>
+          <text x="${pos.x}" y="${pos.y + dy}" text-anchor="middle" font-size="11" font-weight="${isSel || isCur ? 800 : 700}" fill="${isCur ? st.textFill : '#1e293b'}" paint-order="stroke" stroke="#fff" stroke-width="3.5" stroke-linejoin="round">${dt}</text>
+          <circle cx="${pos.x}" cy="${pos.y}" r="26" fill="rgba(0,0,0,0.001)"/>
+        </g>`;
+      }).join('');
+
+      const emptyCon = counts.Contraction === 0 ? `<text x="615" y="198" text-anchor="middle" font-size="10.5" font-weight="600" fill="#94a3b8">近一年無緊縮</text>` : '';
+
+      document.getElementById('cycle-svg-box').innerHTML = `<svg viewBox="0 0 700 320" class="w-full block">
+        <rect x="0" y="0" width="175" height="320" fill="rgba(234,179,8,0.06)"/>
+        <rect x="175" y="0" width="175" height="320" fill="rgba(244,63,94,0.06)"/>
+        <rect x="350" y="0" width="175" height="320" fill="rgba(245,158,11,0.06)"/>
+        <rect x="525" y="0" width="175" height="320" fill="rgba(16,185,129,0.06)"/>
+        <line x1="175" y1="10" x2="175" y2="310" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+        <line x1="350" y1="10" x2="350" y2="310" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+        <line x1="525" y1="10" x2="525" y2="310" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+        <g font-size="12" font-weight="900" text-anchor="middle">
+          <rect x="28" y="10" width="119" height="27" rx="6" fill="#facc15" stroke="#a16207" stroke-width="1.8"/><text x="87.5" y="28" fill="#0f172a">RECOVERY</text>
+          <rect x="203" y="10" width="119" height="27" rx="6" fill="#f43f5e" stroke="#9f1239" stroke-width="1.8"/><text x="262.5" y="28" fill="#fff">EXPANSION</text>
+          <rect x="379" y="10" width="119" height="27" rx="6" fill="#fbbf24" stroke="#b45309" stroke-width="1.8"/><text x="438.5" y="28" fill="#0f172a">SLOWDOWN</text>
+          <rect x="546" y="10" width="132" height="27" rx="6" fill="#eab308" stroke="#854d0e" stroke-width="1.8"/><text x="612" y="28" fill="#0f172a">CONTRACTION</text>
+        </g>
+        <g font-size="11" font-weight="700" text-anchor="middle">
+          <rect x="42" y="48" width="91" height="21" rx="10.5" fill="#c026d3"/><text x="87.5" y="62.5" fill="#fff">Value (IVE)</text>
+          <rect x="42" y="75" width="91" height="21" rx="10.5" fill="#a21caf"/><text x="87.5" y="89.5" fill="#fff">Size (IWM)</text>
+          <rect x="202" y="61" width="121" height="21" rx="10.5" fill="#e11d48"/><text x="262.5" y="75.5" fill="#fff">Momentum (MTUM)</text>
+          <rect x="385" y="44" width="107" height="21" rx="10.5" fill="#10b981"/><text x="438.5" y="58.5" fill="#fff">Quality (QUAL)</text>
+          <rect x="385" y="69" width="107" height="21" rx="10.5" fill="#059669"/><text x="438.5" y="83.5" fill="#fff">Low Vol. (USMV)</text>
+          <rect x="385" y="94" width="107" height="21" rx="10.5" fill="#047857"/><text x="438.5" y="108.5" fill="#fff">Yield (SCHD)</text>
+          <rect x="559" y="44" width="107" height="21" rx="10.5" fill="#10b981"/><text x="612.5" y="58.5" fill="#fff">Quality (QUAL)</text>
+          <rect x="559" y="69" width="107" height="21" rx="10.5" fill="#059669"/><text x="612.5" y="83.5" fill="#fff">Low Vol. (USMV)</text>
+          <rect x="559" y="94" width="107" height="21" rx="10.5" fill="#047857"/><text x="612.5" y="108.5" fill="#fff">Yield (SCHD)</text>
+        </g>
+        <path d="M 25 250 C 85 286, 155 263, 225 216 C 290 174, 365 166, 435 178 C 505 190, 575 233, 675 274" fill="none" stroke="#334155" stroke-width="3.2" stroke-linecap="round"/>
+        ${emptyCon}
+        ${markers}
+      </svg>`;
+
+      document.getElementById('cycle-timeline').innerHTML = history.map((pt, i) => {
+        const isSel = i === state.selectedCycleIdx;
+        const isCur = i === history.length - 1;
+        const st = phaseStyle[pt.leaderPhase] || phaseStyle.Slowdown;
+        const dt = String(pt.date || '').slice(2).replaceAll('-', '.');
+        return `<button type="button" onclick="selectCyclePoint(${i})" class="p-1.5 rounded-lg border text-center transition-colors ${isSel ? 'bg-slate-900 border-slate-900 text-white' : 'bg-slate-50 border-slate-200 text-slate-700'}">
+          <div class="text-[9.5px] font-mono font-bold">${i + 1}·${dt.slice(3)}</div>
+          <div class="text-[10px] font-bold truncate">${st.label.slice(0, 2)}${isCur ? '★' : ''}</div>
+        </button>`;
+      }).join('');
+
+      const pt = history[state.selectedCycleIdx];
+      const detailBox = document.getElementById('cycle-detail-card');
+      if (pt) {
+        const fmtS = v => Number.isFinite(Number(v)) ? `${Number(v) >= 0 ? '+' : ''}${Number(v).toFixed(2)}%` : '—';
+        const fmtM = v => Number.isFinite(Number(v)) ? `${Number(v) >= 0 ? '+' : ''}${Number(v).toFixed(3)}` : '—';
+        const sc = pt.scores || {};
+        const m = pt.macro || {};
+        const isCur = state.selectedCycleIdx === history.length - 1;
+        detailBox.innerHTML = `
+          <div class="flex items-center justify-between pb-1.5 border-b border-slate-700">
+            <span class="font-mono font-bold">#${state.selectedCycleIdx + 1}　${pt.date}</span>
+            <span class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-900 font-bold text-[10.5px]">${pt.leaderZh}${isCur ? ' · 現況' : ''}</span>
+          </div>
+          <div class="text-[11px] space-y-0.5">
+            <div class="text-sky-300 font-bold">總經主軸：水準 ${fmtM(pt.macroLevel)}｜3M動能 ${fmtM(pt.macroMomentum)}</div>
+            <div class="font-mono text-slate-300">IP ${fmtS(m.indpro)} · RS ${fmtS(m.rsafs)} · 10-2 ${fmtS(m.t10y2y)} · HY ${Number.isFinite(Number(m.hy)) ? Number(m.hy).toFixed(2) + '%' : '—'}</div>
+          </div>
+          <div class="pt-1.5 border-t border-slate-700 grid grid-cols-3 gap-1.5 text-center font-mono text-[10.5px]">
+            <div class="p-1.5 rounded-lg ${pt.factorLeader === 'Recovery' ? 'bg-amber-500/25 text-amber-200 font-bold' : 'bg-slate-800 text-slate-300'}"><div>復甦</div><div>${fmtS(sc.Recovery)}</div></div>
+            <div class="p-1.5 rounded-lg ${pt.factorLeader === 'Expansion' ? 'bg-rose-500/25 text-rose-200 font-bold' : 'bg-slate-800 text-slate-300'}"><div>擴張</div><div>${fmtS(sc.Expansion)}</div></div>
+            <div class="p-1.5 rounded-lg ${pt.factorLeader === 'Defensive' ? 'bg-emerald-500/25 text-emerald-200 font-bold' : 'bg-slate-800 text-slate-300'}"><div>防禦</div><div>${fmtS(sc.Defensive)}</div></div>
+          </div>`;
+      }
+
+      const stanceMap = {
+        Expansion:   ['總經水準正向且 3M 動能加速，處於健康擴張階段。', '順勢維持大盤與成長／動能核心配置，按紀律再平衡。'],
+        Slowdown:    ['總經水準仍在正向擴張區，但 3M 動能轉負減速，屬高檔放緩換手。', '控管槓桿與追價頻率，新資金分散至品質因子、核心指數與短債／現金。'],
+        Contraction: ['總經水準與動能雙負，風險趨避升溫。', '保留充足現金與短債，降低高槓桿曝險，等待動能止穩回升。'],
+        Recovery:    ['總經水準仍偏低，但 3M 動能已率先回升，走出低谷階段。', '可分批佈局價值、小型股與大盤指數部位。']
+      };
+      const [sDesc, sAct] = stanceMap[curPhase] || stanceMap.Slowdown;
+      document.getElementById('cycle-stance').innerHTML = `
+        <p>${sDesc}${mc.factorLeaderZh ? `（因子輔助訊號：<strong>${mc.factorLeaderZh}</strong>）` : ''}</p>
+        <div class="p-2.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 font-semibold">建議：${sAct}</div>`;
+
+      document.getElementById('cycle-etf-list').innerHTML = (cr.etfs || []).map(e => `
+        <div class="py-2 flex items-center justify-between gap-2">
+          <div><span class="font-extrabold text-slate-900">${e.symbol}</span> <span class="text-slate-500 text-[11px]">${e.zh}</span></div>
+          <div class="font-mono text-[11px] flex gap-3">
+            <span class="${e.ex3m >= 0 ? 'text-emerald-600' : 'text-rose-600'} font-semibold">3M ${e.ex3m >= 0 ? '+' : ''}${Number(e.ex3m).toFixed(1)}%</span>
+            <span class="${e.ex6m >= 0 ? 'text-emerald-600' : 'text-rose-600'} font-semibold">6M ${e.ex6m >= 0 ? '+' : ''}${Number(e.ex6m).toFixed(1)}%</span>
+          </div>
+        </div>`).join('');
+    }
+
+    // ===== Public Quotes (Price & Daily Change % ONLY) =====
+    function renderQuotes() {
+      const fx = state.data?.fxUsdTwd;
+      const fxEl = document.getElementById('fx-val');
+      if (fx && Number.isFinite(Number(fx.rate))) {
+        const cCls = fx.changePct > 0 ? 'text-emerald-600' : fx.changePct < 0 ? 'text-rose-600' : 'text-slate-500';
+        fxEl.innerHTML = `${Number(fx.rate).toFixed(3)} <span class="text-[11px] font-semibold ${cCls}">(${fx.changePct >= 0 ? '+' : ''}${Number(fx.changePct).toFixed(2)}%)</span>`;
+      } else {
+        fxEl.textContent = '—';
+      }
+
+      const all = Array.isArray(state.data?.quotes) ? state.data.quotes : [];
+      if (all.length === 0) {
+        document.getElementById('quotes-list').innerHTML = `<div class="card p-5 text-center text-xs text-slate-400">尚無參考報價資料，請點右上「⟳ 更新」</div>`;
+        return;
+      }
+
+      let list = state.marketFilter === 'all' ? [...all] : all.filter(q => q.market === state.marketFilter);
+      const sortBy = document.getElementById('quote-sort')?.value || 'pct-desc';
+      if (sortBy === 'pct-desc') list.sort((a, b) => (Number(b.changePct) || -999) - (Number(a.changePct) || -999));
+      else if (sortBy === 'pct-asc') list.sort((a, b) => (Number(a.changePct) || 999) - (Number(b.changePct) || 999));
+      else list.sort((a, b) => String(a.symbol).localeCompare(String(b.symbol)));
+
+      document.getElementById('quotes-list').innerHTML = list.map(q => {
+        const ok = Number.isFinite(Number(q.price));
+        const pct = Number(q.changePct) || 0;
+        const chg = Number(q.change) || 0;
+        const badgeCls = pct > 0
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : pct < 0
+            ? 'bg-rose-50 text-rose-700 border-rose-200'
+            : 'bg-slate-50 text-slate-600 border-slate-200';
+        const txtCls = pct > 0 ? 'text-emerald-600' : pct < 0 ? 'text-rose-600' : 'text-slate-500';
+        const mktTag = q.market === 'TW'
+          ? '<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-sky-50 text-sky-700 border border-sky-200">台股</span>'
+          : '<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">美股</span>';
+
+        return `<div class="card p-3.5 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="font-extrabold text-sm text-slate-900">${q.symbol}</span>
+              ${mktTag}
+            </div>
+            <div class="text-xs text-slate-500 truncate mt-0.5">${q.name} · <span class="font-mono text-[10.5px] text-slate-400">${q.date || ''}</span></div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="font-mono font-extrabold text-sm text-slate-900">${ok ? `${q.currency} ${Number(q.price).toFixed(2)}` : '—'}</div>
+            <div class="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md border font-mono text-[11px] font-bold ${badgeCls}">
+              <span>${ok ? `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}` : ''}</span>
+              <span class="${txtCls}">(${ok ? `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%` : '—'})</span>
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function renderAll() {
+      renderBarometer();
+      renderCycle();
+      renderQuotes();
+    }
+
+    loadMarketData(true);
+  </script>
+</body>
+</html>

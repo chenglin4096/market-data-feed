@@ -30,6 +30,26 @@ export const FACTOR_ETFS = [
   { symbol: 'SCHD', factor: 'Yield',    zh: '高股息因子', phase: 'Contraction' }
 ];
 
+// 公開參考報價觀察清單（僅含公開代號與名稱，絕不含股數、成本、市值、現金或負債）
+export const PUBLIC_WATCHLIST = [
+  { symbol: 'AVGV',   yahooSymbol: 'AVGV',       name: '全球價值股ETF',     market: 'US', currency: 'USD' },
+  { symbol: 'AVIV',   yahooSymbol: 'AVIV',       name: '國際大型價值股ETF', market: 'US', currency: 'USD' },
+  { symbol: 'GDE',    yahooSymbol: 'GDE',        name: '黃金＋美股槓桿ETF', market: 'US', currency: 'USD' },
+  { symbol: 'GPIQ',   yahooSymbol: 'GPIQ',       name: '那斯達克100收益ETF', market: 'US', currency: 'USD' },
+  { symbol: 'MGV',    yahooSymbol: 'MGV',        name: '超大型價值股ETF',   market: 'US', currency: 'USD' },
+  { symbol: 'SMH',    yahooSymbol: 'SMH',        name: '半導體ETF',         market: 'US', currency: 'USD' },
+  { symbol: 'SPMO',   yahooSymbol: 'SPMO',       name: '標普500動能ETF',    market: 'US', currency: 'USD' },
+  { symbol: 'USD',    yahooSymbol: 'USD',        name: '半導體2倍槓桿ETF',  market: 'US', currency: 'USD' },
+  { symbol: 'USMV',   yahooSymbol: 'USMV',       name: '美國最低波動ETF',   market: 'US', currency: 'USD' },
+  { symbol: 'VGT',    yahooSymbol: 'VGT',        name: '資訊科技ETF',       market: 'US', currency: 'USD' },
+  { symbol: 'VIG',    yahooSymbol: 'VIG',        name: '股息增值ETF',       market: 'US', currency: 'USD' },
+  { symbol: 'VOO',    yahooSymbol: 'VOO',        name: '標普500指數',       market: 'US', currency: 'USD' },
+  { symbol: 'XMMO',   yahooSymbol: 'XMMO',       name: '標普中型動能ETF',   market: 'US', currency: 'USD' },
+  { symbol: '00631L', yahooSymbol: '00631L.TW',  name: '元大台灣50正2',     market: 'TW', currency: 'TWD' },
+  { symbol: '00675L', yahooSymbol: '00675L.TW',  name: '富邦臺灣加權正2',   market: 'TW', currency: 'TWD' },
+  { symbol: '00865B', yahooSymbol: '00865B.TW',  name: '國泰US短期公債',    market: 'TW', currency: 'TWD' }
+];
+
 export function filterValidObs(rawObs) {
   if (!Array.isArray(rawObs)) return [];
   return rawObs
@@ -659,6 +679,55 @@ async function fetchYahooAdjHistory(symbol) {
   return rows;
 }
 
+export function extractQuoteFromYahooChart(json, meta) {
+  const res0 = json?.chart?.result?.[0];
+  const ts = res0?.timestamp;
+  const closes = res0?.indicators?.quote?.[0]?.close;
+  if (!Array.isArray(ts) || !Array.isArray(closes)) return null;
+  const pts = [];
+  for (let i = 0; i < ts.length; i++) {
+    const px = Number(closes[i]);
+    if (Number.isFinite(px) && px > 0) {
+      pts.push({ date: new Date(ts[i] * 1000).toISOString().slice(0, 10), close: px });
+    }
+  }
+  if (pts.length === 0) return null;
+  // 去重同一日期（保留最後一筆）
+  const byDate = new Map();
+  for (const p of pts) byDate.set(p.date, p.close);
+  const daily = Array.from(byDate.entries()).map(([date, close]) => ({ date, close })).sort((a, b) => a.date.localeCompare(b.date));
+  const last = daily[daily.length - 1];
+  const regPx = Number(res0?.meta?.regularMarketPrice);
+  const regTs = Number(res0?.meta?.regularMarketTime);
+  const regDate = Number.isFinite(regTs) && regTs > 0 ? new Date(regTs * 1000).toISOString().slice(0, 10) : last.date;
+  const price = Number.isFinite(regPx) && regPx > 0 ? regPx : last.close;
+  const prevClose = regDate > last.date
+    ? last.close
+    : (daily.length >= 2 ? daily[daily.length - 2].close : (Number(res0?.meta?.chartPreviousClose) || price));
+  const change = Number((price - prevClose).toFixed(4));
+  const changePct = prevClose > 0 ? Number((((price - prevClose) / prevClose) * 100).toFixed(2)) : 0;
+  return {
+    symbol: meta.symbol,
+    name: meta.name,
+    market: meta.market,
+    currency: meta.currency,
+    price: Number(price.toFixed(2)),
+    prevClose: Number(prevClose.toFixed(2)),
+    change: Number(change.toFixed(2)),
+    changePct,
+    date: regDate >= last.date ? regDate : last.date,
+    status: 'ok'
+  };
+}
+
+async function fetchYahooQuoteSnapshot(meta) {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(meta.yahooSymbol)}?range=10d&interval=1d`;
+  const json = await fetchJsonWithTimeout(url);
+  const q = extractQuoteFromYahooChart(json, meta);
+  if (!q) throw new Error(`Yahoo ${meta.yahooSymbol} 無有效報價`);
+  return q;
+}
+
 async function loadPreviousSnapshot() {
   try {
     const txt = await fs.readFile(OUT_PATH, 'utf8');
@@ -830,6 +899,34 @@ async function main() {
     warnings.push(`SPY 歷史抓取失敗：${err.message || err}`);
   }
 
+  // 公開參考報價清單（股票與 ETF 參考市價與當日漲跌幅；絕不含任何個人股數、成本、現金或負債）
+  const prevQuotesMap = new Map((prev?.quotes || []).map(q => [q.symbol, q]));
+  const quotes = [];
+  for (const meta of PUBLIC_WATCHLIST) {
+    try {
+      const q = await fetchYahooQuoteSnapshot(meta);
+      quotes.push(q);
+    } catch (err) {
+      warnings.push(`Quote ${meta.symbol}: ${err.message || err}`);
+      const oldQ = prevQuotesMap.get(meta.symbol);
+      quotes.push(oldQ
+        ? { ...oldQ, status: 'stale' }
+        : { symbol: meta.symbol, name: meta.name, market: meta.market, currency: meta.currency, price: null, prevClose: null, change: null, changePct: null, date: null, status: 'error' }
+      );
+    }
+  }
+
+  let fxUsdTwd = prev?.fxUsdTwd || null;
+  try {
+    const fxJson = await fetchJsonWithTimeout('https://query1.finance.yahoo.com/v8/finance/chart/USDTWD%3DX?range=5d&interval=1d');
+    const fxQ = extractQuoteFromYahooChart(fxJson, { symbol: 'USDTWD', name: 'USD/TWD', market: 'FX', currency: 'TWD' });
+    if (fxQ && fxQ.price > 20 && fxQ.price < 45) {
+      fxUsdTwd = { rate: Number(fxQ.price.toFixed(3)), changePct: fxQ.changePct, date: fxQ.date };
+    }
+  } catch (err) {
+    warnings.push(`FX USDTWD: ${err.message || err}`);
+  }
+
   const mainKeys = ['icsa', 'indpro', 'rsafs', 'unrate', 't10y2y', 'stlfsi4', 'vix', 'fwdpe'];
   const okCount = mainKeys.filter(k => indicators[k]?.status === 'ok').length;
 
@@ -840,6 +937,8 @@ async function main() {
     publicDataOnly: true,
     indicators,
     cycleRotation,
+    fxUsdTwd,
+    quotes,
     health: {
       okCount,
       totalCount: mainKeys.length,
