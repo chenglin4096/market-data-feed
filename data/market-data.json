@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T02:09:56.278Z",
+  "generatedAt": "2026-12-26T02:52:01.106Z",
   "source": "github-actions",
   "publicDataOnly": true,
   "indicators": {
@@ -9,7 +9,7 @@
       "date": "2026-12-19",
       "unit": "人",
       "freq": "weekly",
-      "provider": "FRED-CSV:ICSA",
+      "provider": "FRED:ICSA",
       "status": "ok",
       "history": [
         {
@@ -92,7 +92,7 @@
       "date": "2026-11-01",
       "unit": "%",
       "freq": "monthly",
-      "provider": "FRED-CSV:INDPRO",
+      "provider": "FRED:INDPRO",
       "status": "ok",
       "history": [
         {
@@ -175,7 +175,7 @@
       "date": "2026-11-01",
       "unit": "%",
       "freq": "monthly",
-      "provider": "FRED-CSV:RSAFS",
+      "provider": "FRED:RSAFS",
       "status": "ok",
       "history": [
         {
@@ -258,7 +258,7 @@
       "date": "2026-11-01",
       "unit": "%",
       "freq": "monthly",
-      "provider": "FRED-CSV:UNRATE",
+      "provider": "FRED:UNRATE",
       "status": "ok",
       "history": [
         {
@@ -341,7 +341,7 @@
       "date": "2026-12-24",
       "unit": "%",
       "freq": "daily",
-      "provider": "FRED-CSV:T10Y2Y",
+      "provider": "FRED:T10Y2Y",
       "status": "ok",
       "history": [
         {
@@ -424,7 +424,7 @@
       "date": "2026-12-18",
       "unit": "σ",
       "freq": "weekly",
-      "provider": "FRED-CSV:STLFSI4",
+      "provider": "FRED:STLFSI4",
       "status": "ok",
       "history": [
         {
@@ -507,7 +507,7 @@
       "date": "2026-12-23",
       "unit": "",
       "freq": "daily",
-      "provider": "FRED-CSV:VIXCLS",
+      "provider": "FRED:VIXCLS",
       "status": "ok",
       "max3m": 35.89,
       "history": [
