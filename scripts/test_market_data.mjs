@@ -102,7 +102,7 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
     XSMO: [...dates].reverse().map((dt) => ({ date: dt, close: 100 + (dates.indexOf(dt)) * 0.2 })),
     XMMO: [...dates].reverse().map((dt) => ({ date: dt, close: 100 + (dates.indexOf(dt)) * 0.2 })),
     SPMO: [...dates].reverse().map((dt) => ({ date: dt, close: 100 + (dates.indexOf(dt)) * 0.2 })),
-    MGV: [], IVE: [], IJR: [], AVUV: [], QUAL: [], USMV: [], SCHD: []
+    MGV: [], IVE: [], IJR: [], AVUV: [], QUAL: [], SPHQ: [], USMV: [], VFLO: [], DUHP: [], VIG: []
   };
   const aligned = alignAndComputeExcessReturns(spyRows, etfMap);
   assert.ok(aligned);
@@ -110,7 +110,7 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
   const mom = aligned.etfs.find(e => e.symbol === 'MOM');
   assert.equal(mom.status, 'ok');
   assert.ok(mom.ex3m > 0 && mom.ex6m > 0);
-  assert.equal(aligned.etfs.find(e => e.symbol === 'SCHD').status, 'error');
+  assert.equal(aligned.etfs.find(e => e.symbol === 'PROF').status, 'error');
 }
 
 // 6. FRED CSV 解析與 Forward P/E 多格式解析
@@ -223,8 +223,11 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
     XMMO: makeDaily('2025-01-01', 730, i => 100 + i * 0.2),
     SPMO: makeDaily('2025-01-01', 730, i => 100 + i * 0.2),
     QUAL: makeDaily('2025-01-01', 730, i => 100 + i * 0.05),
+    SPHQ: makeDaily('2025-01-01', 730, i => 100 + i * 0.05),
     USMV: makeDaily('2025-01-01', 730, i => 100 + i * 0.05),
-    SCHD: makeDaily('2025-01-01', 730, i => 100 + i * 0.05)
+    VFLO: makeDaily('2025-01-01', 730, i => 100 + i * 0.05),
+    DUHP: makeDaily('2025-01-01', 730, i => 100 + i * 0.05),
+    VIG:  makeDaily('2025-01-01', 730, i => 100 + i * 0.05)
   };
   const hist = alignAndComputeCycleHistory(spyRows, etfMap, {
     hyObs: [{ date: '2026-12-20', value: 3.2 }],

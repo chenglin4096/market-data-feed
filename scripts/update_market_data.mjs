@@ -39,8 +39,8 @@ export const FACTOR_ETFS = [
   },
   {
     symbol: 'QUAL', factor: 'Quality', zh: '品質因子', phase: 'Slowdown',
-    composition: '100% QUAL',
-    components: [{ symbol: 'QUAL', weight: 100 }]
+    composition: '50% QUAL + 50% SPHQ',
+    components: [{ symbol: 'QUAL', weight: 50 }, { symbol: 'SPHQ', weight: 50 }]
   },
   {
     symbol: 'USMV', factor: 'Low Vol.', zh: '低波動因子', phase: 'Slowdown',
@@ -48,9 +48,9 @@ export const FACTOR_ETFS = [
     components: [{ symbol: 'USMV', weight: 100 }]
   },
   {
-    symbol: 'SCHD', factor: 'Yield', zh: '高股息因子', phase: 'Contraction',
-    composition: '100% SCHD',
-    components: [{ symbol: 'SCHD', weight: 100 }]
+    symbol: 'PROF', factor: 'Profitability', zh: '獲利因子', phase: 'Contraction',
+    composition: '40% VFLO + 40% DUHP + 20% VIG',
+    components: [{ symbol: 'VFLO', weight: 40 }, { symbol: 'DUHP', weight: 40 }, { symbol: 'VIG', weight: 20 }]
   }
 ];
 
@@ -346,10 +346,10 @@ export function evaluateCyclePhaseV3(etfs, macroCur = {}, macroPrev3m = null) {
   const factorScores = {
     Recovery: avgOf(scoreBySym.has('VALUE') || scoreBySym.has('SIZE') ? ['VALUE', 'SIZE'] : ['IVE', 'IWM']),
     Expansion: avgOf(scoreBySym.has('MOM') ? ['MOM'] : ['MTUM']),
-    Defensive: avgOf(['QUAL', 'USMV', 'SCHD'])
+    Defensive: avgOf(scoreBySym.has('PROF') ? ['QUAL', 'USMV', 'PROF'] : ['QUAL', 'USMV', 'SCHD'])
   };
   const topFactor = Object.entries(factorScores).sort((a, b) => b[1] - a[1])[0];
-  const factorZhMap = { Recovery: '復甦（價值／小型領先）', Expansion: '擴張（動能領先）', Defensive: '防禦（品質／低波／高股息領先）' };
+  const factorZhMap = { Recovery: '復甦（價值／規模領先）', Expansion: '擴張（動量領先）', Defensive: '防禦（品質／低波／獲利領先）' };
 
   let phase = 'Slowdown';
   let zh = '放緩期';

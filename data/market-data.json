@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T04:30:58.385Z",
+  "generatedAt": "2026-12-26T05:43:05.569Z",
   "source": "github-actions",
   "publicDataOnly": true,
   "indicators": {
@@ -711,9 +711,9 @@
         "factor": "Quality",
         "zh": "品質因子",
         "phase": "Slowdown",
-        "composition": "100% QUAL",
-        "ex3m": 1.59,
-        "ex6m": 1.4,
+        "composition": "50% QUAL + 50% SPHQ",
+        "ex3m": 2.73,
+        "ex6m": -1.25,
         "status": "ok"
       },
       {
@@ -727,13 +727,13 @@
         "status": "ok"
       },
       {
-        "symbol": "SCHD",
-        "factor": "Yield",
-        "zh": "高股息因子",
+        "symbol": "PROF",
+        "factor": "Profitability",
+        "zh": "獲利因子",
         "phase": "Contraction",
-        "composition": "100% SCHD",
-        "ex3m": 9.23,
-        "ex6m": 9.99,
+        "composition": "40% VFLO + 40% DUHP + 20% VIG",
+        "ex3m": 2.89,
+        "ex6m": 5.17,
         "status": "ok"
       }
     ],
@@ -755,7 +755,7 @@
       "t10y2y": 0.19,
       "hy": 3.55,
       "factorLeader": "Defensive",
-      "factorLeaderZh": "防禦（品質／低波／高股息領先）"
+      "factorLeaderZh": "防禦（品質／低波／獲利領先）"
     },
     "history": [
       {
@@ -768,11 +768,11 @@
         "macroLevel": 0.582,
         "macroMomentum": -0.512,
         "factorLeader": "Recovery",
-        "factorLeaderZh": "復甦（價值／小型領先）",
+        "factorLeaderZh": "復甦（價值／規模領先）",
         "scores": {
           "Recovery": -0.64,
           "Expansion": -3.09,
-          "Defensive": -5.49
+          "Defensive": -4.46
         },
         "macro": {
           "hy": 2.84,
@@ -792,11 +792,11 @@
         "macroLevel": 0.557,
         "macroMomentum": -0.025,
         "factorLeader": "Recovery",
-        "factorLeaderZh": "復甦（價值／小型領先）",
+        "factorLeaderZh": "復甦（價值／規模領先）",
         "scores": {
           "Recovery": 7.31,
           "Expansion": 0.98,
-          "Defensive": 5.69
+          "Defensive": 2.29
         },
         "macro": {
           "hy": 3.19,
@@ -816,11 +816,11 @@
         "macroLevel": 1.206,
         "macroMomentum": 0.649,
         "factorLeader": "Expansion",
-        "factorLeaderZh": "擴張（動能領先）",
+        "factorLeaderZh": "擴張（動量領先）",
         "scores": {
           "Recovery": 4.72,
           "Expansion": 17.58,
-          "Defensive": -1.13
+          "Defensive": -0.87
         },
         "macro": {
           "hy": 2.76,
@@ -840,11 +840,11 @@
         "macroLevel": 1.48,
         "macroMomentum": 0.274,
         "factorLeader": "Expansion",
-        "factorLeaderZh": "擴張（動能領先）",
+        "factorLeaderZh": "擴張（動量領先）",
         "scores": {
           "Recovery": -6.34,
           "Expansion": 1.33,
-          "Defensive": -4.94
+          "Defensive": -3.39
         },
         "macro": {
           "hy": 2.8,
@@ -864,11 +864,11 @@
         "macroLevel": 1.206,
         "macroMomentum": -0.274,
         "factorLeader": "Defensive",
-        "factorLeaderZh": "防禦（品質／低波／高股息領先）",
+        "factorLeaderZh": "防禦（品質／低波／獲利領先）",
         "scores": {
           "Recovery": -1.19,
           "Expansion": -15.36,
-          "Defensive": 6.49
+          "Defensive": 4.23
         },
         "macro": {
           "hy": 3.55,
