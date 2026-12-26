@@ -64,17 +64,17 @@
       <div id="baro-cards" class="grid grid-cols-2 gap-2.5"></div>
     </section>
 
-    <!-- TAB 2: CYCLE WAVE (V3) -->
+    <!-- TAB 2: CYCLE WAVE (V4) -->
     <section id="panel-cycle" class="hidden space-y-3">
       <div class="card p-3.5 space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-1.5">
-          <div class="text-sm font-extrabold text-slate-900">景氣波浪圖（V3）</div>
+          <div class="text-sm font-extrabold text-slate-900">景氣波浪圖（V4）</div>
           <div class="flex flex-wrap gap-1">
             <span id="cycle-phase-badge" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200"></span>
             <span id="cycle-macro-badge" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"></span>
           </div>
         </div>
-        <div class="text-xs text-slate-600">主軸：總經領先時鐘（水準×3M動能）｜輔助：平滑因子（0.3×3M+0.7×6M）</div>
+        <div class="text-xs text-slate-600">主軸：平滑複合因子（0.3×3M+0.7×6M）＋總經濾網｜輔助：總經時鐘</div>
         <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold">
           <button type="button" id="btn-cv-wave" onclick="setCycleView('wave')" class="py-1.5 rounded-lg bg-indigo-600 text-white">波浪圖</button>
           <button type="button" id="btn-cv-quad" onclick="setCycleView('quad')" class="py-1.5 rounded-lg text-slate-600">四象限矩陣</button>
@@ -185,7 +185,7 @@
           ? 'py-2.5 flex flex-col items-center gap-0.5 text-indigo-600'
           : 'py-2.5 flex flex-col items-center gap-0.5 text-slate-500';
       });
-      const titles = { barometer: '美股大盤晴雨表', cycle: '景氣波浪圖（V3）', quotes: '股票／ETF 參考報價' };
+      const titles = { barometer: '美股大盤晴雨表', cycle: '景氣波浪圖（V4）', quotes: '股票／ETF 參考報價' };
       document.getElementById('header-title').textContent = titles[t] || '總經與報價';
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
@@ -306,7 +306,7 @@
       }).join('');
     }
 
-    // ===== Cycle Wave (V3) =====
+    // ===== Cycle Wave (V4) =====
     function getWavePt(targetX) {
       const segs = [
         [{ x: 25, y: 250 }, { x: 85, y: 286 }, { x: 155, y: 263 }, { x: 225, y: 216 }],
@@ -431,10 +431,13 @@
         state.selectedCycleIdx = history.length - 1;
       }
       const mc = cr.macroClock || {};
-      const curPhase = mc.phase || history[history.length - 1]?.leaderPhase || 'Slowdown';
-      const curZh = mc.zh || ({ Recovery: '復甦期', Expansion: '擴張期', Slowdown: '放緩期', Contraction: '緊縮期' }[curPhase]);
-      document.getElementById('cycle-phase-badge').textContent = `總經：${curZh}`;
-      document.getElementById('cycle-macro-badge').textContent = mc.factorLeaderZh ? `因子：${mc.factorLeaderZh.split('（')[0]}` : 'V3 時鐘';
+      const curPt = history[history.length - 1] || {};
+      const zhMap = { Recovery: '復甦期', Expansion: '擴張期', Slowdown: '放緩期', Contraction: '緊縮期' };
+      const curPhase = curPt.leaderPhase || mc.phase || 'Slowdown';
+      const curZh = curPt.leaderZh || zhMap[curPhase];
+      const macroAuxZh = curPt.macroZh || mc.zh || '';
+      document.getElementById('cycle-phase-badge').textContent = `因子：${curZh}`;
+      document.getElementById('cycle-macro-badge').textContent = macroAuxZh ? `總經：${macroAuxZh}` : 'V4 複合因子';
       document.getElementById('cycle-asof').textContent = cr.asOfDate || '';
 
       const phaseStyle = {
@@ -522,8 +525,8 @@
         const isCur = i === history.length - 1;
         const st = phaseStyle[pt.leaderPhase] || phaseStyle.Slowdown;
         const dt = String(pt.date || '').slice(2).replaceAll('-', '.');
-        return `<button type="button" onclick="selectCyclePoint(${i})" class="p-2 rounded-lg border text-center transition-colors ${isSel ? 'bg-slate-900 border-slate-900 text-white' : 'bg-slate-50 border-slate-200 text-slate-700'}">
-          <div class="text-[11px] font-mono font-bold">${i + 1}·${dt.slice(3)}</div>
+        return `<button type="button" onclick="selectCyclePoint(${i})" class="min-w-0 px-1 py-1.5 rounded-lg border text-center transition-colors ${isSel ? 'bg-slate-900 border-slate-900 text-white' : 'bg-slate-50 border-slate-200 text-slate-700'}">
+          <div class="text-[10.5px] font-mono font-bold truncate">${i + 1}·${dt.slice(3)}</div>
           <div class="text-xs font-bold truncate">${st.label.slice(0, 2)}${isCur ? '★' : ''}</div>
         </button>`;
       }).join('');
@@ -541,26 +544,26 @@
             <span class="font-mono font-bold">#${state.selectedCycleIdx + 1}　${pt.date}</span>
             <span class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-900 font-bold text-[10.5px]">${pt.leaderZh}${isCur ? ' · 現況' : ''}</span>
           </div>
-          <div class="text-xs space-y-1">
-            <div class="text-sky-300 font-bold">總經主軸：水準 ${fmtM(pt.macroLevel)}｜3M動能 ${fmtM(pt.macroMomentum)}</div>
-            <div class="font-mono text-slate-300">IP ${fmtS(m.indpro)} · RS ${fmtS(m.rsafs)} · 10-2 ${fmtS(m.t10y2y)} · HY ${Number.isFinite(Number(m.hy)) ? Number(m.hy).toFixed(2) + '%' : '—'}</div>
+          <div class="grid grid-cols-3 gap-1.5 text-center font-mono text-xs">
+            <div class="p-1.5 rounded-lg ${pt.factorLeader === 'Recovery' ? 'bg-amber-500/25 text-amber-200 font-bold' : 'bg-slate-800 text-slate-300'}"><div>${pt.factorLeader === 'Recovery' ? '★ ' : ''}復甦</div><div>${fmtS(sc.Recovery)}</div></div>
+            <div class="p-1.5 rounded-lg ${pt.factorLeader === 'Expansion' ? 'bg-rose-500/25 text-rose-200 font-bold' : 'bg-slate-800 text-slate-300'}"><div>${pt.factorLeader === 'Expansion' ? '★ ' : ''}擴張</div><div>${fmtS(sc.Expansion)}</div></div>
+            <div class="p-1.5 rounded-lg ${pt.factorLeader === 'Defensive' ? 'bg-emerald-500/25 text-emerald-200 font-bold' : 'bg-slate-800 text-slate-300'}"><div>${pt.factorLeader === 'Defensive' ? '★ ' : ''}防禦</div><div>${fmtS(sc.Defensive)}</div></div>
           </div>
-          <div class="pt-2 border-t border-slate-700 grid grid-cols-3 gap-1.5 text-center font-mono text-xs">
-            <div class="p-1.5 rounded-lg ${pt.factorLeader === 'Recovery' ? 'bg-amber-500/25 text-amber-200 font-bold' : 'bg-slate-800 text-slate-300'}"><div>復甦</div><div>${fmtS(sc.Recovery)}</div></div>
-            <div class="p-1.5 rounded-lg ${pt.factorLeader === 'Expansion' ? 'bg-rose-500/25 text-rose-200 font-bold' : 'bg-slate-800 text-slate-300'}"><div>擴張</div><div>${fmtS(sc.Expansion)}</div></div>
-            <div class="p-1.5 rounded-lg ${pt.factorLeader === 'Defensive' ? 'bg-emerald-500/25 text-emerald-200 font-bold' : 'bg-slate-800 text-slate-300'}"><div>防禦</div><div>${fmtS(sc.Defensive)}</div></div>
+          <div class="pt-2 border-t border-slate-700 text-xs space-y-1">
+            <div class="text-sky-300 font-bold">總經輔助${pt.macroZh ? `（${pt.macroZh}）` : ''}：水準 ${fmtM(pt.macroLevel)}｜3M動能 ${fmtM(pt.macroMomentum)}</div>
+            <div class="font-mono text-slate-300">IP ${fmtS(m.indpro)} · RS ${fmtS(m.rsafs)} · 10-2 ${fmtS(m.t10y2y)} · HY ${Number.isFinite(Number(m.hy)) ? Number(m.hy).toFixed(2) + '%' : '—'}</div>
           </div>`;
       }
 
       const stanceMap = {
-        Expansion:   ['總經水準正向且 3M 動能加速，處於健康擴張階段。', '順勢維持大盤與成長／動能核心配置，按紀律再平衡。'],
-        Slowdown:    ['總經水準仍在正向擴張區，但 3M 動能轉負減速，屬高檔放緩換手。', '控管槓桿與追價頻率，新資金分散至品質因子、核心指數與短債／現金。'],
-        Contraction: ['總經水準與動能雙負，風險趨避升溫。', '保留充足現金與短債，降低高槓桿曝險，等待動能止穩回升。'],
-        Recovery:    ['總經水準仍偏低，但 3M 動能已率先回升，走出低谷階段。', '可分批佈局價值、小型股與大盤指數部位。']
+        Recovery:    ['價值（VALUE）與規模（SIZE）複合因子相對 SPY 領先勝出，市場走出低谷轉入復甦輪動。', '可分批佈局價值、小型股與大盤指數部位，迎接下一波擴張循環。'],
+        Expansion:   ['動能（MOM）複合因子相對 SPY 領先勝出，風險偏好正向。', '順勢維持大盤與成長／動能核心配置，按紀律再平衡即可。'],
+        Slowdown:    ['品質／低波／高股息獲利等防禦複合因子領先，但信用利差、工業生產與殖利率曲線仍屬健康區間（未觸發緊縮警報）。', '控管槓桿與追價頻率，新資金分散至品質因子、核心指數與短債／現金緩衝。'],
+        Contraction: ['防禦複合因子領先，且高收益債利差或總經風險指標轉弱觸發緊縮警報。', '保留充足現金與短債，降低高槓桿曝險，等待利差收斂或價值／規模轉強。']
       };
       const [sDesc, sAct] = stanceMap[curPhase] || stanceMap.Slowdown;
       document.getElementById('cycle-stance').innerHTML = `
-        <p>${sDesc}${mc.factorLeaderZh ? `（因子輔助訊號：<strong>${mc.factorLeaderZh}</strong>）` : ''}</p>
+        <p>${sDesc}${macroAuxZh ? `（總經領先時鐘輔助：<strong>${macroAuxZh}</strong>）` : ''}</p>
         <div class="p-2.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 font-semibold">建議：${sAct}</div>`;
 
       document.getElementById('cycle-etf-list').innerHTML = (cr.etfs || []).map(e => `

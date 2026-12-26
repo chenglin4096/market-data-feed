@@ -15,6 +15,7 @@ import {
   evaluateCyclePhaseR2,
   computeMacroLevel,
   evaluateCyclePhaseV3,
+  evaluateCyclePhaseV4,
   alignAndComputeCycleHistory,
   extractQuoteFromYahooChart,
   parseFredCsv,
@@ -291,6 +292,58 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
   for (const bad of ['shares', 'avgCost', 'costTwd', 'mktTwd', 'pnlTwd']) {
     assert.equal(bad in q, false, `公開報價禁止出現欄位：${bad}`);
   }
+}
+
+// 12. V4 平滑複合因子主軸（0.3×3M + 0.7×6M）＋ 總經濾網 ＋ 保留總經時鐘輔助
+{
+  const highMacro = { indpro: 1.8, rsafs: 6.2, t10y2y: 0.3, hy: 2.9, hyDelta: 0.0 };
+  const midMacro  = { indpro: 1.2, rsafs: 5.0, t10y2y: 0.2, hy: 3.4, hyDelta: 0.1 };
+  const stressMacro = { indpro: -0.5, rsafs: 1.5, t10y2y: -0.2, hy: 4.6, hyDelta: 0.6 };
+
+  // Recovery：VALUE + SIZE 平滑勝出（即使總經動能負值使總經時鐘為 Slowdown，主軸仍判定 Recovery）
+  const recEtfs = [
+    { symbol: 'VALUE', ex3m: 5.0, ex6m: 8.0 },
+    { symbol: 'SIZE',  ex3m: 4.0, ex6m: 6.0 },
+    { symbol: 'MOM',   ex3m: -3.0, ex6m: 2.0 },
+    { symbol: 'QUAL',  ex3m: 1.0, ex6m: 1.0 },
+    { symbol: 'USMV',  ex3m: 0.5, ex6m: 0.5 },
+    { symbol: 'PROF',  ex3m: 0.0, ex6m: 0.0 }
+  ];
+  const rRec = evaluateCyclePhaseV4(recEtfs, midMacro, highMacro);
+  assert.equal(rRec.phase, 'Recovery');
+  assert.equal(rRec.zh, '復甦期');
+  assert.equal(rRec.macroPhase, 'Slowdown');
+  assert.equal(rRec.primarySource, 'smooth-composite-factor');
+
+  // Expansion：MOM 0.3*(-10) + 0.7*(8) = +2.6（平滑後仍勝過防禦）
+  const expEtfs = [
+    { symbol: 'VALUE', ex3m: 0.0, ex6m: 0.0 },
+    { symbol: 'SIZE',  ex3m: 0.0, ex6m: 0.0 },
+    { symbol: 'MOM',   ex3m: -10.0, ex6m: 8.0 },
+    { symbol: 'QUAL',  ex3m: 1.0, ex6m: 1.0 },
+    { symbol: 'USMV',  ex3m: 1.0, ex6m: 1.0 },
+    { symbol: 'PROF',  ex3m: 1.0, ex6m: 1.0 }
+  ];
+  const rExp = evaluateCyclePhaseV4(expEtfs, highMacro, midMacro);
+  assert.equal(rExp.phase, 'Expansion');
+  assert.equal(rExp.factorLeaderScore, 2.6);
+
+  // Slowdown vs Contraction：防禦複合因子領先，總經健康時為 Slowdown、總經壓力觸發為 Contraction
+  const defEtfs = [
+    { symbol: 'VALUE', ex3m: -2.0, ex6m: -1.0 },
+    { symbol: 'SIZE',  ex3m: -3.0, ex6m: -2.0 },
+    { symbol: 'MOM',   ex3m: -8.0, ex6m: -6.0 },
+    { symbol: 'QUAL',  ex3m: 4.0, ex6m: 5.0 },
+    { symbol: 'USMV',  ex3m: 6.0, ex6m: 7.0 },
+    { symbol: 'PROF',  ex3m: 5.0, ex6m: 6.0 }
+  ];
+  const rSlow = evaluateCyclePhaseV4(defEtfs, midMacro, highMacro);
+  assert.equal(rSlow.phase, 'Slowdown');
+  assert.equal(rSlow.zh, '放緩期');
+
+  const rCon = evaluateCyclePhaseV4(defEtfs, stressMacro, midMacro);
+  assert.equal(rCon.phase, 'Contraction');
+  assert.equal(rCon.zh, '緊縮期');
 }
 
 console.log('ALL_MARKET_DATA_TESTS_PASSED');

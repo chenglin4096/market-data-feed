@@ -395,6 +395,44 @@ export function evaluateCyclePhaseV3(etfs, macroCur = {}, macroPrev3m = null) {
 }
 
 /**
+ * V4 景氣位階判定：以平滑複合因子輪動（0.3×3M + 0.7×6M）＋ 總經風險濾網（Slowdown／Contraction 分流）為主軸，
+ * 同時保留總經領先時鐘（macroPhase／macroZh／level／momentum）作為輔助參考。
+ */
+export function evaluateCyclePhaseV4(etfs, macroCur = {}, macroPrev3m = null) {
+  const v3 = evaluateCyclePhaseV3(etfs, macroCur, macroPrev3m);
+  const { hy, hyDelta, indpro, t10y2y } = v3.macroUsed;
+  const hyStress = hy !== null && (hy >= 4.2 || hyDelta >= 0.5);
+  const macroCaution = (indpro !== null && indpro < 0) || (t10y2y !== null && t10y2y < 0);
+  const isContractionTrigger = hyStress || macroCaution;
+
+  let phase = 'Recovery';
+  let zh = '復甦期';
+  if (v3.factorLeader === 'Expansion') {
+    phase = 'Expansion';
+    zh = '擴張期';
+  } else if (v3.factorLeader === 'Defensive') {
+    phase = isContractionTrigger ? 'Contraction' : 'Slowdown';
+    zh = isContractionTrigger ? '緊縮期' : '放緩期';
+  }
+
+  return {
+    phase,
+    zh,
+    level: v3.level,
+    prevLevel: v3.prevLevel,
+    momentum: v3.momentum,
+    macroPhase: v3.phase,
+    macroZh: v3.zh,
+    primarySource: 'smooth-composite-factor',
+    factorLeader: v3.factorLeader,
+    factorLeaderZh: v3.factorLeaderZh,
+    factorLeaderScore: v3.factorLeaderScore,
+    scores: v3.scores,
+    macroUsed: { ...v3.macroUsed, hyStress, macroCaution, isContractionTrigger }
+  };
+}
+
+/**
  * 回推近一年 4 個 3M 滾動季度點＋現況點（共 5 點，遞增排序）
  * 需要至少 18 個月歷史股價才能完整算出 12 個月前的 6M 超額報酬；不足之早點位會安全略過。
  */
@@ -500,16 +538,18 @@ export function alignAndComputeCycleHistory(spyRows, etfRowsMap, macroSeries = {
 
     const macro = getMacroAt(asOfDate);
     const macroPrev3m = getMacroAt(shiftMonths(asOfDate, 3));
-    const ev = evaluateCyclePhaseV3(etfs, macro, macroPrev3m);
+    const ev = evaluateCyclePhaseV4(etfs, macro, macroPrev3m);
     points.push({
       date: asOfDate,
       baseDate3m,
       baseDate6m,
       leaderPhase: ev.phase,
       leaderZh: ev.zh,
-      leaderScore: ev.level ?? ev.factorLeaderScore,
+      leaderScore: ev.factorLeaderScore,
       macroLevel: ev.level,
       macroMomentum: ev.momentum,
+      macroPhase: ev.macroPhase,
+      macroZh: ev.macroZh,
       factorLeader: ev.factorLeader,
       factorLeaderZh: ev.factorLeaderZh,
       scores: ev.scores,
@@ -926,13 +966,13 @@ async function main() {
       const latestPt = history[history.length - 1] || null;
       cycleRotation = {
         ...aligned,
-        ruleVersion: 'v3-macro-clock',
+        ruleVersion: 'v4-smooth-composite-factor',
         hySpread,
         macroClock: latestPt ? {
           level: latestPt.macroLevel,
           momentum: latestPt.macroMomentum,
-          phase: latestPt.leaderPhase,
-          zh: latestPt.leaderZh,
+          phase: latestPt.macroPhase || latestPt.leaderPhase,
+          zh: latestPt.macroZh || latestPt.leaderZh,
           rsafs: latestPt.macro?.rsafs ?? null,
           indpro: latestPt.macro?.indpro ?? null,
           t10y2y: latestPt.macro?.t10y2y ?? null,
