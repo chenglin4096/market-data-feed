@@ -12,6 +12,8 @@ import {
   validateIndicatorValue,
   computeMaxInLastDays,
   alignAndComputeExcessReturns,
+  evaluateCyclePhaseR2,
+  alignAndComputeCycleHistory,
   parseFredCsv,
   extractForwardPePoints
 } from './update_market_data.mjs';
@@ -155,6 +157,82 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
   for (const k of ['icsa', 'indpro', 'rsafs', 'unrate', 't10y2y', 'stlfsi4', 'vix', 'fwdpe']) {
     assert.ok(json.indicators[k], `缺少指標 ${k}`);
   }
+}
+
+// 8. R2 景氣位階判定（防禦三檔平均＋總經濾網）
+{
+  const defEtfs = [
+    { symbol: 'IVE',  ex3m: 0.2, ex6m: 0.2 },
+    { symbol: 'IWM',  ex3m: 0.0, ex6m: 0.0 },
+    { symbol: 'MTUM', ex3m: -5.0, ex6m: -6.0 },
+    { symbol: 'QUAL', ex3m: 2.0, ex6m: 1.5 },
+    { symbol: 'USMV', ex3m: 4.0, ex6m: 3.0 },
+    { symbol: 'SCHD', ex3m: 6.0, ex6m: 5.0 }
+  ];
+  const healthy = evaluateCyclePhaseR2(defEtfs, { hy: 3.1, hyDelta: 0.1, indpro: 1.2, t10y2y: 0.25 });
+  assert.equal(healthy.phase, 'Slowdown');
+  assert.equal(healthy.zh, '放緩期');
+
+  const stressHy = evaluateCyclePhaseR2(defEtfs, { hy: 4.5, hyDelta: 0.1, indpro: 1.2, t10y2y: 0.25 });
+  assert.equal(stressHy.phase, 'Contraction');
+  assert.equal(stressHy.zh, '緊縮期');
+
+  const stressIp = evaluateCyclePhaseR2(defEtfs, { hy: 3.1, hyDelta: 0.1, indpro: -0.5, t10y2y: 0.25 });
+  assert.equal(stressIp.phase, 'Contraction');
+
+  const stressYc = evaluateCyclePhaseR2(defEtfs, { hy: 3.1, hyDelta: 0.1, indpro: 1.2, t10y2y: -0.3 });
+  assert.equal(stressYc.phase, 'Contraction');
+
+  // 即使 SCHD 單檔衝高，QUAL+USMV 偏弱時仍不會誤判緊縮期
+  const singleSchdSpike = [
+    { symbol: 'IVE',  ex3m: 4.0, ex6m: 4.0 },
+    { symbol: 'IWM',  ex3m: 4.0, ex6m: 4.0 },
+    { symbol: 'MTUM', ex3m: 0.0, ex6m: 0.0 },
+    { symbol: 'QUAL', ex3m: -1.0, ex6m: -1.0 },
+    { symbol: 'USMV', ex3m: -1.0, ex6m: -1.0 },
+    { symbol: 'SCHD', ex3m: 12.0, ex6m: 12.0 }
+  ];
+  const resSpike = evaluateCyclePhaseR2(singleSchdSpike, { hy: 3.0, hyDelta: 0.0, indpro: 1.0, t10y2y: 0.4 });
+  assert.equal(resSpike.phase, 'Recovery');
+}
+
+// 9. 3M 滾動 5 點歷史回推（含缺日向前對齊與資料不足安全略過）
+{
+  const makeDaily = (startIso, totalDays, slopeFn) => {
+    const out = [];
+    const d = new Date(`${startIso}T00:00:00Z`);
+    for (let i = 0; i < totalDays; i++) {
+      const dt = d.toISOString().slice(0, 10);
+      out.push({ date: dt, close: slopeFn(i) });
+      d.setUTCDate(d.getUTCDate() + 1);
+    }
+    return out;
+  };
+  const spyRows = makeDaily('2025-01-01', 730, i => 100 + i * 0.1);
+  const etfMap = {
+    IVE:  makeDaily('2025-01-01', 730, i => 100 + i * 0.1),
+    IWM:  makeDaily('2025-01-01', 730, i => 100 + i * 0.1),
+    MTUM: makeDaily('2025-01-01', 730, i => 100 + i * 0.2),
+    QUAL: makeDaily('2025-01-01', 730, i => 100 + i * 0.05),
+    USMV: makeDaily('2025-01-01', 730, i => 100 + i * 0.05),
+    SCHD: makeDaily('2025-01-01', 730, i => 100 + i * 0.05)
+  };
+  const hist = alignAndComputeCycleHistory(spyRows, etfMap, {
+    hyObs: [{ date: '2026-12-20', value: 3.2 }],
+    indproYoY: [{ date: '2026-11-01', value: 1.5 }],
+    t10y2yObs: [{ date: '2026-12-20', value: 0.2 }]
+  }, 4);
+  assert.equal(hist.length, 5);
+  for (let i = 1; i < hist.length; i++) {
+    assert.ok(hist[i].date > hist[i - 1].date, '歷史點日期必須嚴格遞增');
+  }
+  assert.equal(hist[hist.length - 1].leaderPhase, 'Expansion');
+
+  // 資料不足 18 個月時，不可拋錯，僅回傳可計算之較近點位
+  const shortSpy = spyRows.slice(-260);
+  const shortMap = Object.fromEntries(Object.entries(etfMap).map(([k, v]) => [k, v.slice(-260)]));
+  const shortHist = alignAndComputeCycleHistory(shortSpy, shortMap, {}, 4);
+  assert.ok(shortHist.length >= 1 && shortHist.length < 5);
 }
 
 console.log('ALL_MARKET_DATA_TESTS_PASSED');
