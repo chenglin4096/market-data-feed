@@ -13,6 +13,8 @@ import {
   computeMaxInLastDays,
   alignAndComputeExcessReturns,
   evaluateCyclePhaseR2,
+  computeMacroLevel,
+  evaluateCyclePhaseV3,
   alignAndComputeCycleHistory,
   parseFredCsv,
   extractForwardPePoints
@@ -233,6 +235,31 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
   const shortMap = Object.fromEntries(Object.entries(etfMap).map(([k, v]) => [k, v.slice(-260)]));
   const shortHist = alignAndComputeCycleHistory(shortSpy, shortMap, {}, 4);
   assert.ok(shortHist.length >= 1 && shortHist.length < 5);
+}
+
+// 10. V3 總經領先時鐘（四象限＋0.3×3M + 0.7×6M 平滑因子輔助）
+{
+  const etfs = [
+    { symbol: 'IVE',  ex3m: 0, ex6m: 0 },
+    { symbol: 'IWM',  ex3m: 0, ex6m: 0 },
+    { symbol: 'MTUM', ex3m: -10, ex6m: 8 }, // 0.3*-10 + 0.7*8 = +2.6（平滑後仍正值）
+    { symbol: 'QUAL', ex3m: 2, ex6m: 1 },
+    { symbol: 'USMV', ex3m: 2, ex6m: 1 },
+    { symbol: 'SCHD', ex3m: 2, ex6m: 1 }
+  ];
+  const highMacro = { indpro: 1.8, rsafs: 6.2, t10y2y: 0.3, hy: 2.9 };
+  const midMacro  = { indpro: 1.2, rsafs: 5.0, t10y2y: 0.2, hy: 3.4 };
+  const lowMacro  = { indpro: -1.2, rsafs: 0.5, t10y2y: -0.4, hy: 5.0 };
+  const worstMacro= { indpro: -2.0, rsafs: -1.0, t10y2y: -0.6, hy: 5.8 };
+
+  assert.equal(evaluateCyclePhaseV3(etfs, highMacro, midMacro).phase, 'Expansion');
+  assert.equal(evaluateCyclePhaseV3(etfs, midMacro, highMacro).phase, 'Slowdown');
+  assert.equal(evaluateCyclePhaseV3(etfs, worstMacro, lowMacro).phase, 'Contraction');
+  assert.equal(evaluateCyclePhaseV3(etfs, lowMacro, worstMacro).phase, 'Recovery');
+  const ex = evaluateCyclePhaseV3(etfs, highMacro, midMacro);
+  assert.equal(ex.factorLeader, 'Expansion');
+  assert.equal(ex.scores.Expansion, 2.6);
+  assert.ok(computeMacroLevel(highMacro) > 0 && computeMacroLevel(lowMacro) < 0);
 }
 
 console.log('ALL_MARKET_DATA_TESTS_PASSED');

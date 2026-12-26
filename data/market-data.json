@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-26T01:03:03.546Z",
+  "generatedAt": "2026-12-26T01:29:50.756Z",
   "source": "github-actions",
   "publicDataOnly": true,
   "indicators": {
@@ -9,7 +9,7 @@
       "date": "2026-12-19",
       "unit": "人",
       "freq": "weekly",
-      "provider": "FRED:ICSA",
+      "provider": "FRED-CSV:ICSA",
       "status": "ok",
       "history": [
         {
@@ -92,7 +92,7 @@
       "date": "2026-11-01",
       "unit": "%",
       "freq": "monthly",
-      "provider": "FRED:INDPRO",
+      "provider": "FRED-CSV:INDPRO",
       "status": "ok",
       "history": [
         {
@@ -175,7 +175,7 @@
       "date": "2026-11-01",
       "unit": "%",
       "freq": "monthly",
-      "provider": "FRED:RSAFS",
+      "provider": "FRED-CSV:RSAFS",
       "status": "ok",
       "history": [
         {
@@ -258,7 +258,7 @@
       "date": "2026-11-01",
       "unit": "%",
       "freq": "monthly",
-      "provider": "FRED:UNRATE",
+      "provider": "FRED-CSV:UNRATE",
       "status": "ok",
       "history": [
         {
@@ -341,7 +341,7 @@
       "date": "2026-12-24",
       "unit": "%",
       "freq": "daily",
-      "provider": "FRED:T10Y2Y",
+      "provider": "FRED-CSV:T10Y2Y",
       "status": "ok",
       "history": [
         {
@@ -424,7 +424,7 @@
       "date": "2026-12-18",
       "unit": "σ",
       "freq": "weekly",
-      "provider": "FRED:STLFSI4",
+      "provider": "FRED-CSV:STLFSI4",
       "status": "ok",
       "history": [
         {
@@ -507,7 +507,7 @@
       "date": "2026-12-23",
       "unit": "",
       "freq": "daily",
-      "provider": "FRED:VIXCLS",
+      "provider": "FRED-CSV:VIXCLS",
       "status": "ok",
       "max3m": 35.89,
       "history": [
@@ -731,7 +731,7 @@
         "status": "ok"
       }
     ],
-    "ruleVersion": "r2-macro-filter",
+    "ruleVersion": "v3-macro-clock",
     "hySpread": {
       "value": 3.55,
       "prev": 3.77,
@@ -739,23 +739,40 @@
       "status": "ok",
       "error": null
     },
+    "macroClock": {
+      "level": 1.206,
+      "momentum": -0.274,
+      "phase": "Slowdown",
+      "zh": "放緩期",
+      "rsafs": 6.25,
+      "indpro": 1.84,
+      "t10y2y": 0.19,
+      "hy": 3.55,
+      "factorLeader": "Defensive",
+      "factorLeaderZh": "防禦（品質／低波／高股息領先）"
+    },
     "history": [
       {
         "date": "2025-12-24",
         "baseDate3m": "2025-09-24",
         "baseDate6m": "2025-06-24",
-        "leaderPhase": "Recovery",
-        "leaderZh": "復甦期",
-        "leaderScore": 0.51,
+        "leaderPhase": "Slowdown",
+        "leaderZh": "放緩期",
+        "leaderScore": 0.582,
+        "macroLevel": 0.582,
+        "macroMomentum": -0.512,
+        "factorLeader": "Recovery",
+        "factorLeaderZh": "復甦（價值／小型領先）",
         "scores": {
-          "Recovery": 0.51,
-          "Expansion": -5.02,
-          "Defensive": -3.86
+          "Recovery": 0.66,
+          "Expansion": -5.53,
+          "Defensive": -5.49
         },
         "macro": {
           "hy": 2.84,
           "hyDelta": -0.16,
           "indpro": 0.54,
+          "rsafs": 2.09,
           "t10y2y": 0.68
         }
       },
@@ -765,16 +782,21 @@
         "baseDate6m": "2025-09-24",
         "leaderPhase": "Slowdown",
         "leaderZh": "放緩期",
-        "leaderScore": 6.12,
+        "leaderScore": 0.557,
+        "macroLevel": 0.557,
+        "macroMomentum": -0.025,
+        "factorLeader": "Defensive",
+        "factorLeaderZh": "防禦（品質／低波／高股息領先）",
         "scores": {
-          "Recovery": 3.88,
-          "Expansion": -0.31,
-          "Defensive": 6.12
+          "Recovery": 4.03,
+          "Expansion": -1.55,
+          "Defensive": 5.69
         },
         "macro": {
           "hy": 3.19,
           "hyDelta": 0.25,
           "indpro": 0.24,
+          "rsafs": 3.59,
           "t10y2y": 0.49
         }
       },
@@ -784,16 +806,21 @@
         "baseDate6m": "2025-12-24",
         "leaderPhase": "Expansion",
         "leaderZh": "擴張期",
-        "leaderScore": 21.63,
+        "leaderScore": 1.206,
+        "macroLevel": 1.206,
+        "macroMomentum": 0.649,
+        "factorLeader": "Expansion",
+        "factorLeaderZh": "擴張（動能領先）",
         "scores": {
-          "Recovery": 2.91,
-          "Expansion": 21.63,
-          "Defensive": -3.33
+          "Recovery": 4.15,
+          "Expansion": 21.83,
+          "Defensive": -1.13
         },
         "macro": {
           "hy": 2.76,
           "hyDelta": 0.04,
           "indpro": 0.91,
+          "rsafs": 5.93,
           "t10y2y": 0.3
         }
       },
@@ -803,16 +830,21 @@
         "baseDate6m": "2026-03-24",
         "leaderPhase": "Expansion",
         "leaderZh": "擴張期",
-        "leaderScore": -0.16,
+        "leaderScore": 1.48,
+        "macroLevel": 1.48,
+        "macroMomentum": 0.274,
+        "factorLeader": "Expansion",
+        "factorLeaderZh": "擴張（動能領先）",
         "scores": {
-          "Recovery": -5.9,
-          "Expansion": -0.16,
-          "Defensive": -2.96
+          "Recovery": -5.82,
+          "Expansion": 5.74,
+          "Defensive": -4.94
         },
         "macro": {
           "hy": 2.8,
           "hyDelta": 0.17,
           "indpro": 1.81,
+          "rsafs": 6.56,
           "t10y2y": 0.31
         }
       },
@@ -822,16 +854,21 @@
         "baseDate6m": "2026-06-24",
         "leaderPhase": "Slowdown",
         "leaderZh": "放緩期",
-        "leaderScore": 6.5,
+        "leaderScore": 1.206,
+        "macroLevel": 1.206,
+        "macroMomentum": -0.274,
+        "factorLeader": "Defensive",
+        "factorLeaderZh": "防禦（品質／低波／高股息領先）",
         "scores": {
-          "Recovery": 0.22,
-          "Expansion": -14.42,
-          "Defensive": 6.5
+          "Recovery": -1.49,
+          "Expansion": -16.65,
+          "Defensive": 6.49
         },
         "macro": {
           "hy": 3.55,
           "hyDelta": -0.22,
           "indpro": 1.84,
+          "rsafs": 6.25,
           "t10y2y": 0.19
         }
       }

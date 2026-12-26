@@ -249,6 +249,92 @@ export function evaluateCyclePhaseR2(etfs, macro = {}) {
 }
 
 /**
+ * 總經綜合水準分數（正值＝健康擴張，負值＝降溫緊縮；範圍 [-2, +2]）
+ */
+export function computeMacroLevel(macro = {}) {
+  const clamp = (v, lo = -2, hi = 2) => Math.max(lo, Math.min(hi, v));
+  const parts = [];
+  if (Number.isFinite(Number(macro.indpro))) parts.push({ w: 0.30, s: clamp(Number(macro.indpro) / 1.0) });
+  if (Number.isFinite(Number(macro.rsafs)))  parts.push({ w: 0.25, s: clamp((Number(macro.rsafs) - 3.0) / 1.5) });
+  if (Number.isFinite(Number(macro.t10y2y))) parts.push({ w: 0.20, s: clamp(Number(macro.t10y2y) / 0.5) });
+  if (Number.isFinite(Number(macro.hy)))     parts.push({ w: 0.25, s: clamp((3.8 - Number(macro.hy)) / 0.8) });
+  const wSum = parts.reduce((a, p) => a + p.w, 0);
+  if (wSum <= 0) return null;
+  return Number((parts.reduce((a, p) => a + p.w * p.s, 0) / wSum).toFixed(3));
+}
+
+/**
+ * V3 景氣位階判定：總經領先時鐘為主軸（水準 × 3M 動能）＋ 平滑因子輪動為輔助（0.3×3M + 0.7×6M）
+ */
+export function evaluateCyclePhaseV3(etfs, macroCur = {}, macroPrev3m = null) {
+  const level = computeMacroLevel(macroCur);
+  const prevLevel = macroPrev3m ? computeMacroLevel(macroPrev3m) : null;
+  const momentum = (level !== null && prevLevel !== null) ? Number((level - prevLevel).toFixed(3)) : null;
+
+  // 平滑因子輪動輔助分數：0.3×3M + 0.7×6M
+  const scoreBySym = new Map();
+  for (const e of (etfs || [])) {
+    if (Number.isFinite(Number(e?.ex3m)) && Number.isFinite(Number(e?.ex6m))) {
+      scoreBySym.set(e.symbol, Number(e.ex3m) * 0.3 + Number(e.ex6m) * 0.7);
+    }
+  }
+  const avgOf = (syms) => {
+    const vals = syms.map(s => scoreBySym.get(s)).filter(v => Number.isFinite(v));
+    if (!vals.length) return -999;
+    return Number((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2));
+  };
+  const factorScores = {
+    Recovery: avgOf(['IVE', 'IWM']),
+    Expansion: avgOf(['MTUM']),
+    Defensive: avgOf(['QUAL', 'USMV', 'SCHD'])
+  };
+  const topFactor = Object.entries(factorScores).sort((a, b) => b[1] - a[1])[0];
+  const factorZhMap = { Recovery: '復甦（價值／小型領先）', Expansion: '擴張（動能領先）', Defensive: '防禦（品質／低波／高股息領先）' };
+
+  let phase = 'Slowdown';
+  let zh = '放緩期';
+  let primarySource = 'macro-clock';
+
+  if (level !== null && momentum !== null) {
+    if (level >= 0 && momentum >= 0) { phase = 'Expansion'; zh = '擴張期'; }
+    else if (level >= 0 && momentum < 0) { phase = 'Slowdown'; zh = '放緩期'; }
+    else if (level < 0 && momentum < 0) { phase = 'Contraction'; zh = '緊縮期'; }
+    else { phase = 'Recovery'; zh = '復甦期'; }
+  } else {
+    // 總經動能資料不足時安全退回 R2 因子輔助判斷
+    primarySource = 'factor-fallback';
+    if (topFactor[0] === 'Recovery') { phase = 'Recovery'; zh = '復甦期'; }
+    else if (topFactor[0] === 'Expansion') { phase = 'Expansion'; zh = '擴張期'; }
+    else {
+      const hy = Number.isFinite(Number(macroCur.hy)) ? Number(macroCur.hy) : null;
+      const trig = (hy !== null && hy >= 4.2) || (Number(macroCur.indpro) < 0) || (Number(macroCur.t10y2y) < 0);
+      phase = trig ? 'Contraction' : 'Slowdown';
+      zh = trig ? '緊縮期' : '放緩期';
+    }
+  }
+
+  return {
+    phase,
+    zh,
+    level,
+    prevLevel,
+    momentum,
+    primarySource,
+    factorLeader: topFactor[0],
+    factorLeaderZh: factorZhMap[topFactor[0]] || '',
+    factorLeaderScore: topFactor[1],
+    scores: factorScores,
+    macroUsed: {
+      hy: Number.isFinite(Number(macroCur.hy)) ? Number(macroCur.hy) : null,
+      hyDelta: Number.isFinite(Number(macroCur.hyDelta)) ? Number(macroCur.hyDelta) : 0,
+      indpro: Number.isFinite(Number(macroCur.indpro)) ? Number(macroCur.indpro) : null,
+      rsafs: Number.isFinite(Number(macroCur.rsafs)) ? Number(macroCur.rsafs) : null,
+      t10y2y: Number.isFinite(Number(macroCur.t10y2y)) ? Number(macroCur.t10y2y) : null
+    }
+  };
+}
+
+/**
  * 回推近一年 4 個 3M 滾動季度點＋現況點（共 5 點，遞增排序）
  * 需要至少 18 個月歷史股價才能完整算出 12 個月前的 6M 超額報酬；不足之早點位會安全略過。
  */
@@ -280,6 +366,10 @@ export function alignAndComputeCycleHistory(spyRows, etfRowsMap, macroSeries = {
     .filter(o => /^\d{4}-\d{2}-\d{2}$/.test(String(o?.date || '')) && Number.isFinite(Number(o?.value)))
     .map(o => ({ date: String(o.date).slice(0, 10), value: Number(o.value) }))
     .sort((a, b) => b.date.localeCompare(a.date));
+  const rsafsYoYDesc = (macroSeries.rsafsYoY || [])
+    .filter(o => /^\d{4}-\d{2}-\d{2}$/.test(String(o?.date || '')) && Number.isFinite(Number(o?.value)))
+    .map(o => ({ date: String(o.date).slice(0, 10), value: Number(o.value) }))
+    .sort((a, b) => b.date.localeCompare(a.date));
   const t10Desc = (macroSeries.t10y2yObs || [])
     .filter(o => /^\d{4}-\d{2}-\d{2}$/.test(String(o?.date || '')) && Number.isFinite(Number(o?.value)))
     .map(o => ({ date: String(o.date).slice(0, 10), value: Number(o.value) }))
@@ -291,15 +381,26 @@ export function alignAndComputeCycleHistory(spyRows, etfRowsMap, macroSeries = {
     const hyPrevObj = hyIdx >= 0 ? hyDesc[Math.min(hyIdx + 20, hyDesc.length - 1)] : null;
     const hyDelta = (hy !== null && hyPrevObj) ? Number((hy - hyPrevObj.value).toFixed(2)) : 0;
     const indpro = indproYoYDesc.find(o => o.date <= dt)?.value ?? null;
+    const rsafs = rsafsYoYDesc.find(o => o.date <= dt)?.value ?? null;
     const t10y2y = t10Desc.find(o => o.date <= dt)?.value ?? null;
-    return { hy, hyDelta, indpro: indpro !== null ? Number(indpro.toFixed(2)) : null, t10y2y: t10y2y !== null ? Number(t10y2y.toFixed(2)) : null };
+    return {
+      hy,
+      hyDelta,
+      indpro: indpro !== null ? Number(indpro.toFixed(2)) : null,
+      rsafs: rsafs !== null ? Number(rsafs.toFixed(2)) : null,
+      t10y2y: t10y2y !== null ? Number(t10y2y.toFixed(2)) : null
+    };
+  };
+
+  const shiftMonths = (anchorIso, monthsAgo) => {
+    const d = new Date(`${anchorIso}T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() - monthsAgo);
+    return d.toISOString().slice(0, 10);
   };
 
   const latestDate = commonDatesDesc[0];
   const findMonthsAgo = (anchorIso, monthsAgo) => {
-    const d = new Date(`${anchorIso}T00:00:00Z`);
-    d.setUTCMonth(d.getUTCMonth() - monthsAgo);
-    const target = d.toISOString().slice(0, 10);
+    const target = shiftMonths(anchorIso, monthsAgo);
     return commonDatesDesc.find(dt => dt <= target) || null;
   };
 
@@ -328,19 +429,25 @@ export function alignAndComputeCycleHistory(spyRows, etfRowsMap, macroSeries = {
     });
 
     const macro = getMacroAt(asOfDate);
-    const ev = evaluateCyclePhaseR2(etfs, macro);
+    const macroPrev3m = getMacroAt(shiftMonths(asOfDate, 3));
+    const ev = evaluateCyclePhaseV3(etfs, macro, macroPrev3m);
     points.push({
       date: asOfDate,
       baseDate3m,
       baseDate6m,
       leaderPhase: ev.phase,
       leaderZh: ev.zh,
-      leaderScore: ev.score,
+      leaderScore: ev.level ?? ev.factorLeaderScore,
+      macroLevel: ev.level,
+      macroMomentum: ev.momentum,
+      factorLeader: ev.factorLeader,
+      factorLeaderZh: ev.factorLeaderZh,
       scores: ev.scores,
       macro: {
         hy: macro.hy,
         hyDelta: macro.hyDelta,
         indpro: macro.indpro,
+        rsafs: macro.rsafs,
         t10y2y: macro.t10y2y
       }
     });
@@ -611,7 +718,7 @@ async function main() {
     { key: 'stlfsi4', id: 'STLFSI4', limit: 120, mode: 'max' },
     { key: 'vix',     id: 'VIXCLS',  limit: 420, mode: 'max', withMax3m: true }
   ];
-  const macroSeries = { hyObs: [], indproYoY: [], t10y2yObs: [] };
+  const macroSeries = { hyObs: [], indproYoY: [], rsafsYoY: [], t10y2yObs: [] };
   for (const j of fredJobs) {
     try {
       const { obs: raw, provider } = await fetchFred(j.id, fredKey, j.limit);
@@ -619,6 +726,7 @@ async function main() {
         const yoy = calcStrictYoYSeries(raw);
         if (yoy.length === 0) throw new Error('YoY 配對不足 13 個月');
         if (j.key === 'indpro') macroSeries.indproYoY = yoy.map(r => ({ date: r.date, value: r.value }));
+        if (j.key === 'rsafs') macroSeries.rsafsYoY = yoy.map(r => ({ date: r.date, value: r.value }));
         const latest = yoy[yoy.length - 1];
         applyWithGuard(j.key, {
           value: latest.value,
@@ -696,7 +804,25 @@ async function main() {
     const aligned = alignAndComputeExcessReturns(spyRows, etfRowsMap);
     if (aligned) {
       const history = alignAndComputeCycleHistory(spyRows, etfRowsMap, macroSeries, 4);
-      cycleRotation = { ...aligned, ruleVersion: 'r2-macro-filter', hySpread, history };
+      const latestPt = history[history.length - 1] || null;
+      cycleRotation = {
+        ...aligned,
+        ruleVersion: 'v3-macro-clock',
+        hySpread,
+        macroClock: latestPt ? {
+          level: latestPt.macroLevel,
+          momentum: latestPt.macroMomentum,
+          phase: latestPt.leaderPhase,
+          zh: latestPt.leaderZh,
+          rsafs: latestPt.macro?.rsafs ?? null,
+          indpro: latestPt.macro?.indpro ?? null,
+          t10y2y: latestPt.macro?.t10y2y ?? null,
+          hy: latestPt.macro?.hy ?? null,
+          factorLeader: latestPt.factorLeader,
+          factorLeaderZh: latestPt.factorLeaderZh
+        } : null,
+        history
+      };
     } else {
       warnings.push('ETF 共同交易日對齊失敗，保留前次有效輪動資料');
     }
