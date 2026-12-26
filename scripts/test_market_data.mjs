@@ -21,6 +21,13 @@ import {
   parseFredCsv,
   extractForwardPePoints
 } from './update_market_data.mjs';
+import {
+  evaluateTacticalStrategy,
+  parseStatementDogTaiexPe,
+  parseTwseBwibbuMedian,
+  buildUsMacroFromIndicators,
+  scoreToLight
+} from './tactical_monitor.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
@@ -344,6 +351,52 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
   const rCon = evaluateCyclePhaseV4(defEtfs, stressMacro, midMacro);
   assert.equal(rCon.phase, 'Contraction');
   assert.equal(rCon.zh, '緊縮期');
+}
+
+// 13. 技術指標加碼策略（S&P500 四條件 + 冷卻45日）、財報狗大盤本益比解析、禁填假值驗證
+{
+  const makeDate = (idx) => {
+    const d = new Date('2026-01-01T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + idx);
+    return d.toISOString().slice(0, 10);
+  };
+  const gspc = [];
+  const vix = [];
+  for (let i = 0; i < 160; i++) {
+    let close = 5000 + i * 2;
+    let vixC = 16;
+    // 製造第 60~80 日回檔 > 10%、RSI 超賣、VIX 飆升 35 後降溫反彈
+    if (i >= 60 && i <= 74) {
+      close = 5120 - (i - 59) * 42; // 跌至 ~4490 (-12.3%)，RSI 跌破 30
+      vixC = i <= 70 ? 34 : 26;      // VIX >= 30 後回落超過 15%
+    } else if (i >= 75 && i <= 90) {
+      close = 4490 + (i - 74) * 55; // 快速站回 20MA 且 RSI >= 38
+      vixC = 22;
+    }
+    const dt = makeDate(i);
+    gspc.push({ date: dt, open: close - 5, high: close + 15, low: close - 15, close });
+    vix.push({ date: dt, open: vixC, high: vixC + 1, low: vixC - 1, close: vixC });
+  }
+  const tac = evaluateTacticalStrategy(gspc, vix);
+  assert.equal(tac.candles120.length, 120);
+  assert.ok(tac.checks.usedCapitalPct >= 25, '應觸發第 1 波加碼');
+  assert.ok(tac.recentPerf.length >= 1, '應產生加碼績效追蹤');
+
+  // 財報狗加權大盤 PE 解析與 YYYYMMDD 更新日期
+  const sdHtml = `<script>var taiexData = { pe: [[0,18.17],[1,18.55]], date: [[0,"26/12/23"],[1,"26/12/24"]] };</script>`;
+  const parsedSd = parseStatementDogTaiexPe(sdHtml);
+  assert.deepEqual(parsedSd, { value: 18.55, updateDate: '20261224', source: '財報狗(加權大盤PE)' });
+
+  // TWSE BWIBBU_d 備援中位數
+  const twRows = Array.from({ length: 60 }, (_, idx) => [`10${idx}`, '測試', '100', '3.0', 114, String(10 + idx * 0.2), '1.5', '115/3']);
+  const parsedTw = parseTwseBwibbuMedian({ date: '20261224', data: twRows });
+  assert.equal(parsedTw.updateDate, '20261224');
+  assert.equal(parsedTw.source, 'TWSE上市中位數');
+
+  // 缺資料時嚴格回傳 null，不得自填假數字
+  const incompleteMacro = buildUsMacroFromIndicators({ indpro: { value: 1.5, date: '2026-11-01', history: [] } });
+  assert.equal(incompleteMacro.score, null);
+  assert.equal(scoreToLight(40).name, '紅燈');
 }
 
 console.log('ALL_MARKET_DATA_TESTS_PASSED');

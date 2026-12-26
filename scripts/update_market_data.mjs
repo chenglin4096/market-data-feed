@@ -5,6 +5,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildTacticalMonitor } from './tactical_monitor.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
@@ -1017,6 +1018,8 @@ async function main() {
     warnings.push(`FX USDTWD: ${err.message || err}`);
   }
 
+  const tacticalMonitor = await buildTacticalMonitor(indicators, warnings, prev?.tacticalMonitor || null);
+
   const mainKeys = ['icsa', 'indpro', 'rsafs', 'unrate', 't10y2y', 'stlfsi4', 'vix', 'fwdpe'];
   const okCount = mainKeys.filter(k => indicators[k]?.status === 'ok').length;
 
@@ -1027,6 +1030,7 @@ async function main() {
     publicDataOnly: true,
     indicators,
     cycleRotation,
+    tacticalMonitor,
     fxUsdTwd,
     quotes,
     health: {

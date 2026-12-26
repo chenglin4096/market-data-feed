@@ -123,19 +123,51 @@
         僅顯示公開股票／ETF 之參考市價與當日漲跌幅<br>不含任何個人股數、成本、市值、現金或負債資訊
       </div>
     </section>
+
+    <!-- TAB 4: TACTICAL S&P 500 MONITOR (PUBLIC ONLY) -->
+    <section id="panel-tactical" class="hidden space-y-3">
+      <div class="card p-4 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-1.5">
+          <div class="text-sm font-extrabold text-slate-900">🎯 S&amp;P 500 技術指標加碼</div>
+          <span id="mob-tac-date" class="px-2 py-0.5 rounded-full text-[10.5px] font-mono font-bold bg-slate-100 text-slate-600">載入中</span>
+        </div>
+        <div class="flex flex-wrap gap-1.5 text-xs">
+          <span id="mob-tac-sig-pill" class="px-2.5 py-0.5 rounded-full font-bold bg-sky-50 text-sky-700 border border-sky-200">訊號：—</span>
+          <span id="mob-tac-gate-pill" class="px-2.5 py-0.5 rounded-full font-bold bg-slate-100 text-slate-700 border border-slate-200">資金閘門：—</span>
+        </div>
+        <div id="mob-tac-guidance" class="p-3 rounded-xl border-l-4 bg-slate-50 border-slate-400 text-xs leading-relaxed"></div>
+        <div id="mob-tac-rules" class="divide-y divide-slate-100 text-xs"></div>
+      </div>
+
+      <div class="card p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-extrabold text-slate-900">📏 台美大盤估值與位階</span>
+          <span class="text-[11px] text-slate-400">附更新日 YYYYMMDD</span>
+        </div>
+        <div id="mob-tac-valuation" class="space-y-2.5"></div>
+      </div>
+
+      <div class="card p-4 space-y-2.5">
+        <div class="text-sm font-extrabold text-slate-900">🚦 台美雙景氣燈號速覽</div>
+        <div id="mob-tac-macro" class="grid grid-cols-2 gap-2.5 text-xs"></div>
+      </div>
+    </section>
   </main>
 
-  <!-- Fixed Bottom Tab Bar (3 clean tabs) -->
+  <!-- Fixed Bottom Tab Bar (4 clean tabs) -->
   <nav class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 safe-bottom">
-    <div class="max-w-lg mx-auto grid grid-cols-3 text-xs font-bold">
-      <button type="button" onclick="switchTab('barometer')" id="ntab-barometer" class="py-2.5 flex flex-col items-center gap-0.5 text-indigo-600">
-        <span class="text-xl leading-none">🌡️</span><span>晴雨表</span>
+    <div class="max-w-lg mx-auto grid grid-cols-4 text-[11px] font-bold">
+      <button type="button" onclick="switchTab('barometer')" id="ntab-barometer" class="py-2 flex flex-col items-center gap-0.5 text-indigo-600">
+        <span class="text-lg leading-none">🌡️</span><span>晴雨表</span>
       </button>
-      <button type="button" onclick="switchTab('cycle')" id="ntab-cycle" class="py-2.5 flex flex-col items-center gap-0.5 text-slate-500">
-        <span class="text-xl leading-none">🌊</span><span>景氣波浪</span>
+      <button type="button" onclick="switchTab('cycle')" id="ntab-cycle" class="py-2 flex flex-col items-center gap-0.5 text-slate-500">
+        <span class="text-lg leading-none">🌊</span><span>景氣波浪</span>
       </button>
-      <button type="button" onclick="switchTab('quotes')" id="ntab-quotes" class="py-2.5 flex flex-col items-center gap-0.5 text-slate-500">
-        <span class="text-xl leading-none">📈</span><span>參考報價</span>
+      <button type="button" onclick="switchTab('tactical')" id="ntab-tactical" class="py-2 flex flex-col items-center gap-0.5 text-slate-500">
+        <span class="text-lg leading-none">🎯</span><span>技術加碼</span>
+      </button>
+      <button type="button" onclick="switchTab('quotes')" id="ntab-quotes" class="py-2 flex flex-col items-center gap-0.5 text-slate-500">
+        <span class="text-lg leading-none">📈</span><span>參考報價</span>
       </button>
     </div>
   </nav>
@@ -179,13 +211,13 @@
 
     function switchTab(t) {
       state.tab = t;
-      ['barometer', 'cycle', 'quotes'].forEach(k => {
+      ['barometer', 'cycle', 'tactical', 'quotes'].forEach(k => {
         document.getElementById('panel-' + k).classList.toggle('hidden', k !== t);
         document.getElementById('ntab-' + k).className = k === t
-          ? 'py-2.5 flex flex-col items-center gap-0.5 text-indigo-600'
-          : 'py-2.5 flex flex-col items-center gap-0.5 text-slate-500';
+          ? 'py-2 flex flex-col items-center gap-0.5 text-indigo-600'
+          : 'py-2 flex flex-col items-center gap-0.5 text-slate-500';
       });
-      const titles = { barometer: '美股大盤晴雨表', cycle: '景氣波浪圖（V4）', quotes: '股票／ETF 參考報價' };
+      const titles = { barometer: '美股大盤晴雨表', cycle: '景氣波浪圖（V4）', tactical: '技術指標加碼', quotes: '股票／ETF 參考報價' };
       document.getElementById('header-title').textContent = titles[t] || '總經與報價';
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
@@ -635,9 +667,90 @@
       }).join('');
     }
 
+    // ===== Tactical S&P 500 Monitor (Lite) =====
+    function renderTactical() {
+      const tm = state.data?.tacticalMonitor;
+      if (!tm || !tm.strategy) return;
+      const st = tm.strategy;
+      const ch = st.checks || {};
+      const td = st.today || {};
+
+      document.getElementById('mob-tac-date').textContent = `資料日 ${st.dataDate || '—'}`;
+      document.getElementById('mob-tac-sig-pill').textContent = `市場訊號 ${ch.marketMetCount}/4`;
+      const gPill = document.getElementById('mob-tac-gate-pill');
+      gPill.textContent = `資金許可：${ch.capitalGatePass ? '通過' : '未通過'} (${ch.usedCapitalPct}%)`;
+      gPill.className = ch.capitalGatePass
+        ? 'px-2.5 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-700 border border-emerald-200'
+        : 'px-2.5 py-0.5 rounded-full font-bold bg-rose-50 text-rose-700 border border-rose-200';
+
+      const gClsMap = {
+        buy: 'bg-emerald-50 border-emerald-500 text-emerald-900',
+        watch: 'bg-sky-50 border-sky-500 text-sky-900',
+        blocked: 'bg-amber-50 border-amber-500 text-amber-900',
+        neutral: 'bg-slate-50 border-slate-400 text-slate-700'
+      };
+      const gEl = document.getElementById('mob-tac-guidance');
+      gEl.className = `p-3 rounded-xl border-l-4 text-xs leading-relaxed ${gClsMap[ch.guidance?.type] || gClsMap.neutral}`;
+      gEl.innerHTML = `<div class="font-bold">${ch.guidance?.title || '今日決策指引'}</div><div class="mt-0.5">${ch.guidance?.text || ''}</div>`;
+
+      const rowHtml = (title, sub, ok, okLbl, noLbl) => `
+        <div class="py-2 flex items-center justify-between gap-2">
+          <div class="min-w-0"><div class="font-bold text-slate-800">${title}</div><div class="text-[11px] text-slate-500">${sub}</div></div>
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${ok ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}">${ok ? okLbl : noLbl}</span>
+        </div>`;
+
+      document.getElementById('mob-tac-rules').innerHTML =
+        rowHtml('1. 30日回撤 ≥ 8.0%', `最大 -${td.maxDd30?.toFixed(2) ?? '—'}% · 當前 -${td.curDd30?.toFixed(2) ?? '—'}%`, ch.c1Met, '✔ 達標', '⏳ 未達') +
+        rowHtml('2. VIX 恐慌退潮', `現值 ${td.vixClose?.toFixed(1) ?? '—'} (15日高 ${td.vixHigh15?.toFixed(1) ?? '—'} · -${td.vixDropPct?.toFixed(1) ?? '0'}%)`, ch.c2Met, '✔ 降溫', '⏳ 未符') +
+        rowHtml('3. 收盤站上 20MA', `收 ${td.close?.toFixed(1) ?? '—'} vs MA ${td.ma20?.toFixed(1) ?? '—'}`, ch.c3Met, '✔ 站上', '⏳ 未站回') +
+        rowHtml('4. RSI(14) 超賣反轉', `RSI ${td.rsi?.toFixed(1) ?? '—'} (${td.daysSinceOs !== null ? `距超賣${td.daysSinceOs}日` : `60日低${td.rsiMin60?.toFixed(1) ?? '—'}`})`, ch.c4Met, '✔ 達標', '⏳ 未符') +
+        rowHtml('5. 年度配額 / 45日冷卻', `已用 ${ch.usedCapitalPct}% · 剩餘 ${ch.remainingQuotaPct}% · ${ch.waveStatusLabel}`, ch.capitalGatePass, '✔ 可加碼', '🛑 受限');
+
+      const vals = tm.valuation?.items || [];
+      document.getElementById('mob-tac-valuation').innerHTML = vals.map(v => {
+        const hasVal = Number.isFinite(Number(v.value));
+        const pct = Number.isFinite(Number(v.pct)) ? Number(v.pct) : null;
+        const diff = (hasVal && Number.isFinite(Number(v.avg20y)) && v.avg20y > 0)
+          ? ((v.value - v.avg20y) / v.avg20y) * 100
+          : null;
+        return `<div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-slate-900">${v.label}</span>
+            <span class="font-bold shrink-0" style="color:${v.tier?.color || '#64748b'}">${v.tier?.label || '—'}</span>
+          </div>
+          <div class="flex items-baseline justify-between gap-2">
+            <div>${hasVal ? `目前：<strong class="font-mono text-sm text-slate-900">${Number(v.value).toFixed(2)} 倍</strong>${v.updateDate ? ` <span class="text-[11px] font-mono text-slate-500">(更新:${v.updateDate})</span>` : ''}` : '<span class="text-slate-400 font-semibold">目前：暫無法取得</span>'}</div>
+            <div class="text-[10.5px] text-slate-400">${v.source || ''}</div>
+          </div>
+          ${pct !== null ? `<div class="flex items-center gap-2">
+            <div class="flex-1 h-2 rounded-full bg-slate-200 overflow-hidden"><div class="h-full rounded-full" style="width:${pct}%;background:${v.tier?.color || '#3b82f6'}"></div></div>
+            <span class="font-mono font-bold text-slate-800">${pct}%</span>
+          </div>` : ''}
+          ${diff !== null ? `<div class="text-[11px] text-slate-500">${v.avgLabel || '參考均'}：${Number(v.avg20y).toFixed(2)} 倍（${diff >= 0 ? '+' : ''}${diff.toFixed(1)}%）</div>` : ''}
+        </div>`;
+      }).join('');
+
+      const um = tm.usMacro || {};
+      const nl = tm.ndc?.latest;
+      document.getElementById('mob-tac-macro').innerHTML = `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+          <div class="text-[11px] text-slate-500 font-semibold">🇺🇸 美國綜合景氣</div>
+          <div class="text-lg font-black" style="color:${um.light?.color || '#64748b'}">${um.score !== null ? `${um.score} 分` : '—'}</div>
+          <div class="text-xs font-bold text-slate-800">${um.light?.name || '暫無資料'}</div>
+          <div class="text-[10.5px] text-slate-400 font-mono">${um.dateStr || ''}</div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+          <div class="text-[11px] text-slate-500 font-semibold">🚦 台灣國發會信號</div>
+          <div class="text-lg font-black" style="color:${nl?.light?.color || '#64748b'}">${nl ? `${nl.score} 分` : '—'}</div>
+          <div class="text-xs font-bold text-slate-800">${nl?.light?.name || '暫無資料'}</div>
+          <div class="text-[10.5px] text-slate-400">${nl?.dateStr || ''}</div>
+        </div>`;
+    }
+
     function renderAll() {
       renderBarometer();
       renderCycle();
+      renderTactical();
       renderQuotes();
     }
 
