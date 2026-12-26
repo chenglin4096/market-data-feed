@@ -22,13 +22,41 @@ export const GUARDRAILS = {
 };
 
 export const FACTOR_ETFS = [
-  { symbol: 'IVE',  factor: 'Value',    zh: '價值因子',   phase: 'Recovery' },
-  { symbol: 'IWM',  factor: 'Size',     zh: '小型股因子', phase: 'Recovery' },
-  { symbol: 'MTUM', factor: 'Momentum', zh: '動能因子',   phase: 'Expansion' },
-  { symbol: 'QUAL', factor: 'Quality',  zh: '品質因子',   phase: 'Slowdown' },
-  { symbol: 'USMV', factor: 'Low Vol.', zh: '低波動因子', phase: 'Slowdown' },
-  { symbol: 'SCHD', factor: 'Yield',    zh: '高股息因子', phase: 'Contraction' }
+  {
+    symbol: 'VALUE', factor: 'Value', zh: '價值因子', phase: 'Recovery',
+    composition: '30% MGV + 70% IVE',
+    components: [{ symbol: 'MGV', weight: 30 }, { symbol: 'IVE', weight: 70 }]
+  },
+  {
+    symbol: 'SIZE', factor: 'Size', zh: '規模因子', phase: 'Recovery',
+    composition: '30% IJR + 70% AVUV',
+    components: [{ symbol: 'IJR', weight: 30 }, { symbol: 'AVUV', weight: 70 }]
+  },
+  {
+    symbol: 'MOM', factor: 'Momentum', zh: '動量因子', phase: 'Expansion',
+    composition: '10% XSMO + 20% XMMO + 80% SPMO（正規化 100%）',
+    components: [{ symbol: 'XSMO', weight: 10 }, { symbol: 'XMMO', weight: 20 }, { symbol: 'SPMO', weight: 80 }]
+  },
+  {
+    symbol: 'QUAL', factor: 'Quality', zh: '品質因子', phase: 'Slowdown',
+    composition: '100% QUAL',
+    components: [{ symbol: 'QUAL', weight: 100 }]
+  },
+  {
+    symbol: 'USMV', factor: 'Low Vol.', zh: '低波動因子', phase: 'Slowdown',
+    composition: '100% USMV',
+    components: [{ symbol: 'USMV', weight: 100 }]
+  },
+  {
+    symbol: 'SCHD', factor: 'Yield', zh: '高股息因子', phase: 'Contraction',
+    composition: '100% SCHD',
+    components: [{ symbol: 'SCHD', weight: 100 }]
+  }
 ];
+
+export const FACTOR_COMPONENT_SYMBOLS = Array.from(
+  new Set(FACTOR_ETFS.flatMap(f => f.components.map(c => c.symbol)))
+);
 
 // 公開參考報價觀察清單（僅含公開代號與名稱，絕不含股數、成本、市值、現金或負債）
 export const PUBLIC_WATCHLIST = [
@@ -169,14 +197,16 @@ export function alignAndComputeExcessReturns(spyRows, etfRowsMap) {
     return m;
   };
   const spyMap = toMap(spyRows);
-  const etfMaps = FACTOR_ETFS.map(e => ({ meta: e, map: toMap(etfRowsMap[e.symbol]) }));
+  const compMaps = new Map();
+  for (const sym of FACTOR_COMPONENT_SYMBOLS) {
+    compMaps.set(sym, toMap(etfRowsMap[sym]));
+  }
+  const validCompMaps = Array.from(compMaps.values()).filter(m => m.size >= 100);
+  if (spyMap.size < 100 || validCompMaps.length === 0) return null;
 
-  const validMaps = etfMaps.filter(x => x.map.size >= 100);
-  if (spyMap.size < 100 || validMaps.length === 0) return null;
-
-  // 找出所有有效 ETF 與 SPY 共同擁有的交易日（降冪）
+  // 找出所有有效成分 ETF 與 SPY 共同擁有的交易日（降冪）
   const commonDates = Array.from(spyMap.keys())
-    .filter(d => validMaps.every(x => x.map.has(d)))
+    .filter(d => validCompMaps.every(m => m.has(d)))
     .sort((a, b) => b.localeCompare(a));
 
   if (commonDates.length < 2) return null;
@@ -197,17 +227,27 @@ export function alignAndComputeExcessReturns(spyRows, etfRowsMap) {
   const spy3m = (spyEnd / spyMap.get(baseDate3m) - 1) * 100;
   const spy6m = (spyEnd / spyMap.get(baseDate6m) - 1) * 100;
 
-  const etfs = etfMaps.map(({ meta, map }) => {
-    if (!map.has(asOfDate) || !map.has(baseDate3m) || !map.has(baseDate6m)) {
-      return { ...meta, ex3m: null, ex6m: null, status: 'error' };
+  const etfs = FACTOR_ETFS.map((meta) => {
+    let wSum = 0, r3Sum = 0, r6Sum = 0;
+    for (const c of meta.components) {
+      const m = compMaps.get(c.symbol);
+      if (!m || !m.has(asOfDate) || !m.has(baseDate3m) || !m.has(baseDate6m)) continue;
+      const end = m.get(asOfDate);
+      r3Sum += c.weight * ((end / m.get(baseDate3m) - 1) * 100);
+      r6Sum += c.weight * ((end / m.get(baseDate6m) - 1) * 100);
+      wSum += c.weight;
     }
-    const end = map.get(asOfDate);
-    const r3 = (end / map.get(baseDate3m) - 1) * 100;
-    const r6 = (end / map.get(baseDate6m) - 1) * 100;
+    if (wSum <= 0) {
+      return { symbol: meta.symbol, factor: meta.factor, zh: meta.zh, phase: meta.phase, composition: meta.composition, ex3m: null, ex6m: null, status: 'error' };
+    }
     return {
-      ...meta,
-      ex3m: Number((r3 - spy3m).toFixed(2)),
-      ex6m: Number((r6 - spy6m).toFixed(2)),
+      symbol: meta.symbol,
+      factor: meta.factor,
+      zh: meta.zh,
+      phase: meta.phase,
+      composition: meta.composition,
+      ex3m: Number(((r3Sum / wSum) - spy3m).toFixed(2)),
+      ex6m: Number(((r6Sum / wSum) - spy6m).toFixed(2)),
       status: 'ok'
     };
   });
@@ -304,8 +344,8 @@ export function evaluateCyclePhaseV3(etfs, macroCur = {}, macroPrev3m = null) {
     return Number((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2));
   };
   const factorScores = {
-    Recovery: avgOf(['IVE', 'IWM']),
-    Expansion: avgOf(['MTUM']),
+    Recovery: avgOf(scoreBySym.has('VALUE') || scoreBySym.has('SIZE') ? ['VALUE', 'SIZE'] : ['IVE', 'IWM']),
+    Expansion: avgOf(scoreBySym.has('MOM') ? ['MOM'] : ['MTUM']),
     Defensive: avgOf(['QUAL', 'USMV', 'SCHD'])
   };
   const topFactor = Object.entries(factorScores).sort((a, b) => b[1] - a[1])[0];
@@ -369,12 +409,15 @@ export function alignAndComputeCycleHistory(spyRows, etfRowsMap, macroSeries = {
     return m;
   };
   const spyMap = toMap(spyRows);
-  const etfMaps = FACTOR_ETFS.map(e => ({ meta: e, map: toMap(etfRowsMap[e.symbol]) }));
-  const validMaps = etfMaps.filter(x => x.map.size >= 100);
-  if (spyMap.size < 100 || validMaps.length === 0) return [];
+  const compMaps = new Map();
+  for (const sym of FACTOR_COMPONENT_SYMBOLS) {
+    compMaps.set(sym, toMap(etfRowsMap[sym]));
+  }
+  const validCompMaps = Array.from(compMaps.values()).filter(m => m.size >= 100);
+  if (spyMap.size < 100 || validCompMaps.length === 0) return [];
 
   const commonDatesDesc = Array.from(spyMap.keys())
-    .filter(d => validMaps.every(x => x.map.has(d)))
+    .filter(d => validCompMaps.every(m => m.has(d)))
     .sort((a, b) => b.localeCompare(a));
   if (commonDatesDesc.length < 2) return [];
 
@@ -436,15 +479,22 @@ export function alignAndComputeCycleHistory(spyRows, etfRowsMap, macroSeries = {
     const spy3m = (spyEnd / spyMap.get(baseDate3m) - 1) * 100;
     const spy6m = (spyEnd / spyMap.get(baseDate6m) - 1) * 100;
 
-    const etfs = etfMaps.map(({ meta, map }) => {
-      if (!map.has(asOfDate) || !map.has(baseDate3m) || !map.has(baseDate6m)) {
-        return { ...meta, ex3m: null, ex6m: null };
+    const etfs = FACTOR_ETFS.map((meta) => {
+      let wSum = 0, r3Sum = 0, r6Sum = 0;
+      for (const c of meta.components) {
+        const m = compMaps.get(c.symbol);
+        if (!m || !m.has(asOfDate) || !m.has(baseDate3m) || !m.has(baseDate6m)) continue;
+        const end = m.get(asOfDate);
+        r3Sum += c.weight * ((end / m.get(baseDate3m) - 1) * 100);
+        r6Sum += c.weight * ((end / m.get(baseDate6m) - 1) * 100);
+        wSum += c.weight;
       }
-      const end = map.get(asOfDate);
+      if (wSum <= 0) return { symbol: meta.symbol, phase: meta.phase, ex3m: null, ex6m: null };
       return {
-        ...meta,
-        ex3m: Number((((end / map.get(baseDate3m) - 1) * 100) - spy3m).toFixed(2)),
-        ex6m: Number((((end / map.get(baseDate6m) - 1) * 100) - spy6m).toFixed(2))
+        symbol: meta.symbol,
+        phase: meta.phase,
+        ex3m: Number(((r3Sum / wSum) - spy3m).toFixed(2)),
+        ex6m: Number(((r6Sum / wSum) - spy6m).toFixed(2))
       };
     });
 
@@ -862,12 +912,12 @@ async function main() {
   try {
     const spyRows = await fetchYahooAdjHistory('SPY');
     const etfRowsMap = {};
-    for (const e of FACTOR_ETFS) {
+    for (const sym of FACTOR_COMPONENT_SYMBOLS) {
       try {
-        etfRowsMap[e.symbol] = await fetchYahooAdjHistory(e.symbol);
+        etfRowsMap[sym] = await fetchYahooAdjHistory(sym);
       } catch (err) {
-        warnings.push(`ETF ${e.symbol}: ${err.message || err}`);
-        etfRowsMap[e.symbol] = [];
+        warnings.push(`ETF ${sym}: ${err.message || err}`);
+        etfRowsMap[sym] = [];
       }
     }
     const aligned = alignAndComputeExcessReturns(spyRows, etfRowsMap);

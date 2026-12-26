@@ -75,6 +75,10 @@
           </div>
         </div>
         <div class="text-xs text-slate-600">主軸：總經領先時鐘（水準×3M動能）｜輔助：平滑因子（0.3×3M+0.7×6M）</div>
+        <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold">
+          <button type="button" id="btn-cv-wave" onclick="setCycleView('wave')" class="py-1.5 rounded-lg bg-indigo-600 text-white">波浪圖</button>
+          <button type="button" id="btn-cv-quad" onclick="setCycleView('quad')" class="py-1.5 rounded-lg text-slate-600">四象限矩陣</button>
+        </div>
         <div id="cycle-svg-box" class="w-full rounded-xl overflow-hidden border border-slate-100 bg-white"></div>
         <div id="cycle-timeline" class="grid grid-cols-5 gap-1"></div>
         <div id="cycle-detail-card" class="p-3.5 rounded-xl bg-slate-900 text-white text-sm space-y-2"></div>
@@ -153,9 +157,17 @@
     let state = {
       data: null,
       tab: 'barometer',
+      cycleView: 'wave',
       marketFilter: 'all',
       selectedCycleIdx: null
     };
+
+    function setCycleView(v) {
+      state.cycleView = v;
+      document.getElementById('btn-cv-wave').className = v === 'wave' ? 'py-1.5 rounded-lg bg-indigo-600 text-white' : 'py-1.5 rounded-lg text-slate-600';
+      document.getElementById('btn-cv-quad').className = v === 'quad' ? 'py-1.5 rounded-lg bg-indigo-600 text-white' : 'py-1.5 rounded-lg text-slate-600';
+      renderCycle();
+    }
 
     function toast(msg) {
       const el = document.getElementById('toast');
@@ -319,6 +331,98 @@
       renderCycle();
     }
 
+    function buildMobileQuadSvg(etfs) {
+      const w = 600, h = 440, cx = w / 2, cy = h / 2 + 4, pX = 62, pY = 56;
+      const valid = etfs.filter(e => Number.isFinite(Number(e.ex6m)) && Number.isFinite(Number(e.ex3m)));
+      const rawMax = Math.max(4, ...valid.map(e => Math.max(Math.abs(e.ex6m), Math.abs(e.ex3m))));
+      const maxAbs = rawMax * 1.22;
+      const xP = v => cx + (v / maxAbs) * (w / 2 - pX);
+      const yP = v => cy - (v / maxAbs) * (h / 2 - pY);
+      const colorMap = { Recovery: '#ca8a04', Expansion: '#e11d48', Slowdown: '#059669', Contraction: '#0284c7' };
+
+      // 輕微推開彼此過近的圓點（僅影響繪圖防重疊，不改變象限與趨勢）
+      const nodes = valid.map(e => ({
+        e, x: xP(Number(e.ex6m)), y: yP(Number(e.ex3m)),
+        c: colorMap[e.phase] || '#4f46e5',
+        lw: String(e.symbol).length * 9.5 + 10, lh: 20
+      }));
+      for (let iter = 0; iter < 8; iter++) {
+        for (let i = 0; i < nodes.length; i++) {
+          for (let j = i + 1; j < nodes.length; j++) {
+            const dx = nodes[j].x - nodes[i].x, dy = nodes[j].y - nodes[i].y;
+            const d = Math.hypot(dx, dy);
+            if (d < 22) {
+              const ang = d > 0.01 ? Math.atan2(dy, dx) : (i * 1.2);
+              const push = (22 - d) / 2;
+              nodes[i].x -= Math.cos(ang) * push; nodes[i].y -= Math.sin(ang) * push;
+              nodes[j].x += Math.cos(ang) * push; nodes[j].y += Math.sin(ang) * push;
+            }
+          }
+        }
+      }
+
+      const overlap = (a, b, pad = 4) => !(a.x2 + pad <= b.x1 || b.x2 + pad <= a.x1 || a.y2 + pad <= b.y1 || b.y2 + pad <= a.y1);
+      const obs = nodes.map(n => ({ x1: n.x - 11, y1: n.y - 11, x2: n.x + 11, y2: n.y + 11 }));
+      obs.push({ x1: cx + 6, y1: 38, x2: cx + 110, y2: 58 });
+      obs.push({ x1: w - 120, y1: cy - 26, x2: w - 14, y2: cy - 4 });
+
+      const slots = [
+        { dx: 0, dy: -17, a: 'middle' }, { dx: 0, dy: 26, a: 'middle' },
+        { dx: 15, dy: 5, a: 'start' },   { dx: -15, dy: 5, a: 'end' },
+        { dx: 14, dy: -15, a: 'start' }, { dx: -14, dy: -15, a: 'end' },
+        { dx: 14, dy: 23, a: 'start' },  { dx: -14, dy: 23, a: 'end' },
+        { dx: 0, dy: -34, a: 'middle' }, { dx: 0, dy: 42, a: 'middle' },
+        { dx: 28, dy: -26, a: 'start' }, { dx: -28, dy: -26, a: 'end' },
+        { dx: 28, dy: 34, a: 'start' },  { dx: -28, dy: 34, a: 'end' }
+      ];
+      const placed = [];
+      for (const n of nodes) {
+        let best = null;
+        for (let si = 0; si < slots.length; si++) {
+          const sl = slots[si];
+          const tx = n.x + sl.dx, ty = n.y + sl.dy;
+          const x1 = sl.a === 'start' ? tx - 2 : (sl.a === 'end' ? tx - n.lw + 2 : tx - n.lw / 2);
+          const box = { x1, x2: x1 + n.lw, y1: ty - 15, y2: ty + 5 };
+          let score = si * 1.5;
+          if (box.x1 < 16 || box.x2 > w - 16 || box.y1 < 38 || box.y2 > h - 34) score += 200;
+          for (const o of obs) if (overlap(box, o, 3)) score += 1000;
+          for (const p of placed) if (overlap(box, p.box, 4)) score += 1200;
+          if (!best || score < best.score) best = { tx, ty, a: sl.a, box, dist: Math.hypot(sl.dx, sl.dy), score };
+        }
+        placed.push({ n, ...best });
+      }
+
+      const dots = placed.map(({ n, tx, ty, a, dist }) => {
+        const line = dist >= 28 ? `<line x1="${n.x.toFixed(1)}" y1="${n.y.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${(ty - 5).toFixed(1)}" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="2 2"/>` : '';
+        return `<g>${line}
+          <circle cx="${n.x.toFixed(1)}" cy="${n.y.toFixed(1)}" r="8.5" fill="${n.c}" stroke="#fff" stroke-width="2.4"/>
+          <text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="${a}" font-size="14" font-weight="800" fill="#0f172a" paint-order="stroke" stroke="#fff" stroke-width="4.5" stroke-linejoin="round">${n.e.symbol}</text>
+        </g>`;
+      }).join('');
+
+      return `<svg viewBox="0 0 ${w} ${h}" class="w-full block">
+        <defs><marker id="mArr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/></marker></defs>
+        <rect x="${cx}" y="34" width="${w/2 - 14}" height="${cy - 34}" fill="rgba(244,63,94,0.06)"/>
+        <rect x="14"    y="34" width="${cx - 14}"  height="${cy - 34}" fill="rgba(234,179,8,0.06)"/>
+        <rect x="${cx}" y="${cy}" width="${w/2 - 14}" height="${h - cy - 30}" fill="rgba(245,158,11,0.06)"/>
+        <rect x="14"    y="${cy}" width="${cx - 14}"  height="${h - cy - 30}" fill="rgba(16,185,129,0.06)"/>
+        <ellipse cx="${cx}" cy="${cy}" rx="155" ry="105" fill="none" stroke="#cbd5e1" stroke-width="1.6" stroke-dasharray="6 5"/>
+        <path d="M ${cx - 26} ${cy - 104} L ${cx + 22} ${cy - 104}" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#mArr)"/>
+        <path d="M ${cx + 154} ${cy - 20} L ${cx + 154} ${cy + 20}" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#mArr)"/>
+        <path d="M ${cx + 26} ${cy + 104} L ${cx - 22} ${cy + 104}" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#mArr)"/>
+        <path d="M ${cx - 154} ${cy + 20} L ${cx - 154} ${cy - 20}" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#mArr)"/>
+        <line x1="14" y1="${cy}" x2="${w - 14}" y2="${cy}" stroke="#94a3b8" stroke-width="1.6"/>
+        <line x1="${cx}" y1="34" x2="${cx}" y2="${h - 30}" stroke="#94a3b8" stroke-width="1.6"/>
+        <text x="18" y="23" text-anchor="start" font-size="13.5" font-weight="800" fill="#a16207">Q2 觸底復甦</text>
+        <text x="${w - 18}" y="23" text-anchor="end" font-size="13.5" font-weight="800" fill="#be123c">Q1 領先擴張</text>
+        <text x="18" y="${h - 10}" text-anchor="start" font-size="13.5" font-weight="800" fill="#047857">Q3 落後緊縮</text>
+        <text x="${w - 18}" y="${h - 10}" text-anchor="end" font-size="13.5" font-weight="800" fill="#b45309">Q4 轉弱換手</text>
+        <text x="${cx + 8}" y="52" font-size="11.5" font-weight="700" fill="#64748b">↑ 3M 超額%</text>
+        <text x="${w - 18}" y="${cy - 9}" text-anchor="end" font-size="11.5" font-weight="700" fill="#64748b">6M 超額% →</text>
+        ${dots}
+      </svg>`;
+    }
+
     function renderCycle() {
       const cr = state.data?.cycleRotation;
       if (!cr) return;
@@ -377,7 +481,7 @@
 
       const emptyCon = counts.Contraction === 0 ? `<text x="615" y="198" text-anchor="middle" font-size="10.5" font-weight="600" fill="#94a3b8">近一年無緊縮</text>` : '';
 
-      document.getElementById('cycle-svg-box').innerHTML = `<svg viewBox="0 0 700 320" class="w-full block">
+      const waveSvg = `<svg viewBox="0 0 700 320" class="w-full block">
         <rect x="0" y="0" width="175" height="320" fill="rgba(234,179,8,0.06)"/>
         <rect x="175" y="0" width="175" height="320" fill="rgba(244,63,94,0.06)"/>
         <rect x="350" y="0" width="175" height="320" fill="rgba(245,158,11,0.06)"/>
@@ -392,9 +496,9 @@
           <rect x="546" y="10" width="132" height="27" rx="6" fill="#eab308" stroke="#854d0e" stroke-width="1.8"/><text x="612" y="28" fill="#0f172a">CONTRACTION</text>
         </g>
         <g font-size="11" font-weight="700" text-anchor="middle">
-          <rect x="42" y="48" width="91" height="21" rx="10.5" fill="#c026d3"/><text x="87.5" y="62.5" fill="#fff">Value (IVE)</text>
-          <rect x="42" y="75" width="91" height="21" rx="10.5" fill="#a21caf"/><text x="87.5" y="89.5" fill="#fff">Size (IWM)</text>
-          <rect x="202" y="61" width="121" height="21" rx="10.5" fill="#e11d48"/><text x="262.5" y="75.5" fill="#fff">Momentum (MTUM)</text>
+          <rect x="36" y="48" width="103" height="21" rx="10.5" fill="#c026d3"/><text x="87.5" y="62.5" fill="#fff">Value (複合)</text>
+          <rect x="36" y="75" width="103" height="21" rx="10.5" fill="#a21caf"/><text x="87.5" y="89.5" fill="#fff">Size (複合)</text>
+          <rect x="196" y="61" width="133" height="21" rx="10.5" fill="#e11d48"/><text x="262.5" y="75.5" fill="#fff">Momentum (複合)</text>
           <rect x="385" y="44" width="107" height="21" rx="10.5" fill="#10b981"/><text x="438.5" y="58.5" fill="#fff">Quality (QUAL)</text>
           <rect x="385" y="69" width="107" height="21" rx="10.5" fill="#059669"/><text x="438.5" y="83.5" fill="#fff">Low Vol. (USMV)</text>
           <rect x="385" y="94" width="107" height="21" rx="10.5" fill="#047857"/><text x="438.5" y="108.5" fill="#fff">Yield (SCHD)</text>
@@ -406,6 +510,12 @@
         ${emptyCon}
         ${markers}
       </svg>`;
+
+      document.getElementById('cycle-svg-box').innerHTML = state.cycleView === 'quad'
+        ? buildMobileQuadSvg(cr.etfs || [])
+        : waveSvg;
+      document.getElementById('cycle-timeline').classList.toggle('hidden', state.cycleView === 'quad');
+      document.getElementById('cycle-detail-card').classList.toggle('hidden', state.cycleView === 'quad');
 
       document.getElementById('cycle-timeline').innerHTML = history.map((pt, i) => {
         const isSel = i === state.selectedCycleIdx;
@@ -454,9 +564,12 @@
         <div class="p-2.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 font-semibold">建議：${sAct}</div>`;
 
       document.getElementById('cycle-etf-list').innerHTML = (cr.etfs || []).map(e => `
-        <div class="py-2 flex items-center justify-between gap-2">
-          <div><span class="font-extrabold text-slate-900">${e.symbol}</span> <span class="text-slate-500 text-[11px]">${e.zh}</span></div>
-          <div class="font-mono text-[11px] flex gap-3">
+        <div class="py-2.5 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div><span class="font-extrabold text-slate-900">${e.symbol}</span> <span class="text-slate-500 text-xs">${e.zh}</span></div>
+            ${e.composition ? `<div class="text-[11px] text-slate-400 truncate">${e.composition}</div>` : ''}
+          </div>
+          <div class="font-mono text-xs flex gap-2.5 shrink-0">
             <span class="${e.ex3m >= 0 ? 'text-emerald-600' : 'text-rose-600'} font-semibold">3M ${e.ex3m >= 0 ? '+' : ''}${Number(e.ex3m).toFixed(1)}%</span>
             <span class="${e.ex6m >= 0 ? 'text-emerald-600' : 'text-rose-600'} font-semibold">6M ${e.ex6m >= 0 ? '+' : ''}${Number(e.ex6m).toFixed(1)}%</span>
           </div>

@@ -97,17 +97,19 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
   };
   const dates = makeDates(220);
   const spyRows = dates.map((dt, i) => ({ date: dt, close: 100 + i * 0.1 }));
-  // 故意顛倒順序
+  // 故意顛倒順序，並驗證動量 10/20/80 加權正規化為 100%
   const etfMap = {
-    MTUM: [...dates].reverse().map((dt) => ({ date: dt, close: 100 + (dates.indexOf(dt)) * 0.2 })),
-    IVE: [], IWM: [], QUAL: [], USMV: [], SCHD: []
+    XSMO: [...dates].reverse().map((dt) => ({ date: dt, close: 100 + (dates.indexOf(dt)) * 0.2 })),
+    XMMO: [...dates].reverse().map((dt) => ({ date: dt, close: 100 + (dates.indexOf(dt)) * 0.2 })),
+    SPMO: [...dates].reverse().map((dt) => ({ date: dt, close: 100 + (dates.indexOf(dt)) * 0.2 })),
+    MGV: [], IVE: [], IJR: [], AVUV: [], QUAL: [], USMV: [], SCHD: []
   };
   const aligned = alignAndComputeExcessReturns(spyRows, etfMap);
   assert.ok(aligned);
   assert.equal(aligned.asOfDate, dates[dates.length - 1]);
-  const mtum = aligned.etfs.find(e => e.symbol === 'MTUM');
-  assert.equal(mtum.status, 'ok');
-  assert.ok(mtum.ex3m > 0 && mtum.ex6m > 0);
+  const mom = aligned.etfs.find(e => e.symbol === 'MOM');
+  assert.equal(mom.status, 'ok');
+  assert.ok(mom.ex3m > 0 && mom.ex6m > 0);
   assert.equal(aligned.etfs.find(e => e.symbol === 'SCHD').status, 'error');
 }
 
@@ -213,9 +215,13 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
   };
   const spyRows = makeDaily('2025-01-01', 730, i => 100 + i * 0.1);
   const etfMap = {
+    MGV:  makeDaily('2025-01-01', 730, i => 100 + i * 0.1),
     IVE:  makeDaily('2025-01-01', 730, i => 100 + i * 0.1),
-    IWM:  makeDaily('2025-01-01', 730, i => 100 + i * 0.1),
-    MTUM: makeDaily('2025-01-01', 730, i => 100 + i * 0.2),
+    IJR:  makeDaily('2025-01-01', 730, i => 100 + i * 0.1),
+    AVUV: makeDaily('2025-01-01', 730, i => 100 + i * 0.1),
+    XSMO: makeDaily('2025-01-01', 730, i => 100 + i * 0.2),
+    XMMO: makeDaily('2025-01-01', 730, i => 100 + i * 0.2),
+    SPMO: makeDaily('2025-01-01', 730, i => 100 + i * 0.2),
     QUAL: makeDaily('2025-01-01', 730, i => 100 + i * 0.05),
     USMV: makeDaily('2025-01-01', 730, i => 100 + i * 0.05),
     SCHD: makeDaily('2025-01-01', 730, i => 100 + i * 0.05)
