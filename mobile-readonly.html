@@ -649,9 +649,9 @@
         const isCur = i === history.length - 1;
         const st = phaseStyle[pt.leaderPhase] || phaseStyle.Slowdown;
         const dt = String(pt.date || '').slice(2).replaceAll('-', '.');
-        return `<button type="button" onclick="selectCyclePoint(${i})" class="min-w-0 px-1 py-1.5 rounded-lg border text-center transition-colors ${isSel ? 'bg-slate-900 border-slate-900 text-white' : 'bg-slate-50 border-slate-200 text-slate-700'}">
-          <div class="text-[10.5px] font-mono font-bold truncate">${i + 1}·${dt.slice(3)}</div>
-          <div class="text-xs font-bold truncate">${st.label.slice(0, 2)}${isCur ? '★' : ''}</div>
+        return `<button type="button" onclick="selectCyclePoint(${i})" class="min-w-0 px-0.5 py-2 rounded-lg border text-center transition-colors ${isSel ? 'bg-slate-900 border-slate-900 text-white' : 'bg-slate-50 border-slate-200 text-slate-700'}">
+          <div class="text-[11.5px] font-bold tracking-tight whitespace-nowrap">(${i + 1})${dt.slice(3)}</div>
+          <div class="text-[13px] font-bold leading-tight mt-0.5 truncate">${st.label.slice(0, 2)}${isCur ? '★' : ''}</div>
         </button>`;
       }).join('');
 
