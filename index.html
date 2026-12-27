@@ -384,7 +384,7 @@
       renderCycle();
     }
 
-    function buildMobileQuadSvg(etfs) {
+    function buildMobileQuadSvg(etfs, leaderPhase) {
       const w = 600, h = 440, cx = w / 2, cy = h / 2 + 4, pX = 62, pY = 56;
       const valid = etfs.filter(e => Number.isFinite(Number(e.ex6m)) && Number.isFinite(Number(e.ex3m)));
       const rawMax = Math.max(4, ...valid.map(e => Math.max(Math.abs(e.ex6m), Math.abs(e.ex3m))));
@@ -445,6 +445,76 @@
         placed.push({ n, ...best });
       }
 
+      // 階段重心靶心＋下一階段箭頭＋文字標註（與桌面版一致，並與 ETF 圓點錯開）
+      const leadSet = valid.filter(e => e.phase === leaderPhase);
+      const meanOf = (arr, k) => arr.reduce((s, e) => s + Number(e[k]), 0) / arr.length;
+      const rawLx = leadSet.length ? meanOf(leadSet, 'ex6m') : (valid.length ? meanOf(valid, 'ex6m') : 0);
+      const rawLy = leadSet.length ? meanOf(leadSet, 'ex3m') : (valid.length ? meanOf(valid, 'ex3m') : 0);
+      const rawCurX = xP(rawLx), rawCurY = yP(rawLy);
+      const nextMap = {
+        Expansion:   { dx: 24, dy: 34,  cur: '擴張', nxt: '放緩' },
+        Slowdown:    { dx: -34, dy: 20, cur: '放緩', nxt: '緊縮' },
+        Contraction: { dx: -20, dy: -34, cur: '緊縮', nxt: '復甦' },
+        Recovery:    { dx: 34, dy: -20, cur: '復甦', nxt: '擴張' }
+      };
+      const nx = nextMap[leaderPhase] || nextMap.Slowdown;
+      const segDist = (px, py, ax, ay, bx, by) => {
+        const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy;
+        if (l2 < 1e-6) return Math.hypot(px - ax, py - ay);
+        const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / l2));
+        return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
+      };
+      const axisBoxes = [{ x1: cx + 6, y1: 38, x2: cx + 110, y2: 58 }, { x1: w - 120, y1: cy - 26, x2: w - 14, y2: cy - 4 }];
+      const shifts = [{ dx: 0, dy: 0 }];
+      for (const r of [32, 44, 58]) for (let d = 0; d < 360; d += 30) shifts.push({ dx: Math.cos(d * Math.PI / 180) * r, dy: Math.sin(d * Math.PI / 180) * r });
+      let bull = null;
+      for (const s of shifts) {
+        const bx = Math.max(44, Math.min(w - 44, rawCurX + s.dx)), by = Math.max(60, Math.min(h - 52, rawCurY + s.dy));
+        const ex = Math.max(50, Math.min(w - 50, bx + nx.dx)), ey = Math.max(62, Math.min(h - 56, by + nx.dy));
+        let sc = Math.hypot(bx - rawCurX, by - rawCurY) * 0.5;
+        if ((bx >= cx) !== (rawCurX >= cx) || (by <= cy) !== (rawCurY <= cy)) sc += 1600;
+        if ((ex >= cx) !== (rawCurX >= cx) || (ey <= cy) !== (rawCurY <= cy)) sc += 300;
+        if (Math.abs(bx - cx) < 22 || Math.abs(by - cy) < 22) sc += 400;
+        const bb = { x1: bx - 18, y1: by - 18, x2: bx + 18, y2: by + 18 }, eb = { x1: ex - 12, y1: ey - 12, x2: ex + 12, y2: ey + 12 };
+        for (const ab of axisBoxes) if (overlap(bb, ab, 4) || overlap(eb, ab, 4)) sc += 1500;
+        for (const n of nodes) {
+          const dc = Math.hypot(bx - n.x, by - n.y); if (dc < 34) sc += 3000 + (34 - dc) * 40;
+          const da = segDist(n.x, n.y, bx, by, ex, ey); if (da < 22) sc += 2200 + (22 - da) * 40;
+        }
+        for (const p of placed) { if (overlap(bb, p.box, 3) || overlap(eb, p.box, 3)) sc += 1200; }
+        if (!bull || sc < bull.sc) bull = { bx, by, ex, ey, sc };
+      }
+      const pillW = t => [...t].reduce((s, ch) => s + (ch.charCodeAt(0) > 255 ? 11 : 7), 14), pillH = 20;
+      const pillObs = [...obs, { x1: bull.bx - 19, y1: bull.by - 19, x2: bull.bx + 19, y2: bull.by + 19 }, { x1: bull.ex - 10, y1: bull.ey - 10, x2: bull.ex + 10, y2: bull.ey + 10 }, ...axisBoxes];
+      const dirs = [[0, -1], [0, 1], [1, 0], [-1, 0], [0.85, -0.7], [-0.85, -0.7], [0.85, 0.7], [-0.85, 0.7]];
+      const placePill = (ax, ay, text, pdx, pdy, extra = []) => {
+        const pw = pillW(text), pl = Math.hypot(pdx, pdy) || 1; let best = null;
+        for (const r of [26, 36, 48, 60]) for (const [ux, uy] of dirs) {
+          const pcx = ax + ux * (r + pw * 0.18 * Math.abs(ux)), pcy = ay + uy * r;
+          const box = { x1: pcx - pw / 2, y1: pcy - pillH / 2, x2: pcx + pw / 2, y2: pcy + pillH / 2 };
+          let sc = r * 1.2 - ((ux * pdx + uy * pdy) / pl) * 6;
+          if (box.x1 < 16 || box.x2 > w - 16 || box.y1 < 40 || box.y2 > h - 34) sc += 2000;
+          for (const o of pillObs) if (overlap(box, o, 3)) sc += 1000;
+          for (const p of placed) if (overlap(box, p.box, 4)) sc += 1200;
+          for (const e of extra) if (overlap(box, e, 4)) sc += 1400;
+          if (!best || sc < best.sc) best = { pcx, pcy, pw, box, sc };
+        }
+        return best;
+      };
+      const bullLabel = `${nx.cur}重心`, arrowLabel = `${nx.cur}到${nx.nxt}`;
+      const bp = placePill(bull.bx, bull.by, bullLabel, -nx.dx, -nx.dy);
+      const ap = placePill(bull.ex, bull.ey, arrowLabel, nx.dx, nx.dy, [bp.box]);
+      const shiftMark = Math.hypot(bull.bx - rawCurX, bull.by - rawCurY) > 8
+        ? `<line x1="${rawCurX.toFixed(1)}" y1="${rawCurY.toFixed(1)}" x2="${bull.bx.toFixed(1)}" y2="${bull.by.toFixed(1)}" stroke="#0f172a" stroke-width="1" stroke-dasharray="2 2" opacity="0.55"/><circle cx="${rawCurX.toFixed(1)}" cy="${rawCurY.toFixed(1)}" r="3" fill="none" stroke="#0f172a" stroke-width="1.2" opacity="0.7"/>` : '';
+      const bullSvg = `${shiftMark}
+        <line x1="${bull.bx.toFixed(1)}" y1="${bull.by.toFixed(1)}" x2="${bull.ex.toFixed(1)}" y2="${bull.ey.toFixed(1)}" stroke="#0f172a" stroke-width="2.4" marker-end="url(#mBull)"/>
+        <circle cx="${bull.bx.toFixed(1)}" cy="${bull.by.toFixed(1)}" r="16" fill="rgba(15,23,42,0.10)" stroke="#0f172a" stroke-width="1.6" stroke-dasharray="3 2"/>
+        <circle cx="${bull.bx.toFixed(1)}" cy="${bull.by.toFixed(1)}" r="4.5" fill="#0f172a"/>
+        <rect x="${bp.box.x1.toFixed(1)}" y="${bp.box.y1.toFixed(1)}" width="${bp.pw.toFixed(1)}" height="${pillH}" rx="10" fill="#0f172a" fill-opacity="0.9"/>
+        <text x="${bp.pcx.toFixed(1)}" y="${(bp.pcy + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">${bullLabel}</text>
+        <rect x="${ap.box.x1.toFixed(1)}" y="${ap.box.y1.toFixed(1)}" width="${ap.pw.toFixed(1)}" height="${pillH}" rx="10" fill="#fff" fill-opacity="0.94" stroke="#0f172a" stroke-width="1.2"/>
+        <text x="${ap.pcx.toFixed(1)}" y="${(ap.pcy + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">${arrowLabel}</text>`;
+
       const dots = placed.map(({ n, tx, ty, a, dist }) => {
         const line = dist >= 28 ? `<line x1="${n.x.toFixed(1)}" y1="${n.y.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${(ty - 5).toFixed(1)}" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="2 2"/>` : '';
         return `<g>${line}
@@ -454,7 +524,7 @@
       }).join('');
 
       return `<svg viewBox="0 0 ${w} ${h}" class="w-full block">
-        <defs><marker id="mArr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/></marker></defs>
+        <defs><marker id="mArr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/></marker><marker id="mBull" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#0f172a"/></marker></defs>
         <rect x="${cx}" y="34" width="${w/2 - 14}" height="${cy - 34}" fill="rgba(244,63,94,0.06)"/>
         <rect x="14"    y="34" width="${cx - 14}"  height="${cy - 34}" fill="rgba(234,179,8,0.06)"/>
         <rect x="${cx}" y="${cy}" width="${w/2 - 14}" height="${h - cy - 30}" fill="rgba(245,158,11,0.06)"/>
@@ -466,13 +536,14 @@
         <path d="M ${cx - 154} ${cy + 20} L ${cx - 154} ${cy - 20}" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#mArr)"/>
         <line x1="14" y1="${cy}" x2="${w - 14}" y2="${cy}" stroke="#94a3b8" stroke-width="1.6"/>
         <line x1="${cx}" y1="34" x2="${cx}" y2="${h - 30}" stroke="#94a3b8" stroke-width="1.6"/>
-        <text x="18" y="23" text-anchor="start" font-size="13.5" font-weight="800" fill="#a16207">Q2 觸底復甦</text>
-        <text x="${w - 18}" y="23" text-anchor="end" font-size="13.5" font-weight="800" fill="#be123c">Q1 領先擴張</text>
-        <text x="18" y="${h - 10}" text-anchor="start" font-size="13.5" font-weight="800" fill="#047857">Q3 落後緊縮</text>
-        <text x="${w - 18}" y="${h - 10}" text-anchor="end" font-size="13.5" font-weight="800" fill="#b45309">Q4 轉弱換手</text>
+        <text x="18" y="23" text-anchor="start" font-size="13.5" font-weight="800" fill="#a16207">Q2 觸底復甦 (6M&lt;0, 3M&gt;0)</text>
+        <text x="${w - 18}" y="23" text-anchor="end" font-size="13.5" font-weight="800" fill="#be123c">Q1 領先擴張 (6M&gt;0, 3M&gt;0)</text>
+        <text x="18" y="${h - 10}" text-anchor="start" font-size="13.5" font-weight="800" fill="#047857">Q3 落後緊縮 (6M&lt;0, 3M&lt;0)</text>
+        <text x="${w - 18}" y="${h - 10}" text-anchor="end" font-size="13.5" font-weight="800" fill="#b45309">Q4 轉弱換手 (6M&gt;0, 3M&lt;0)</text>
         <text x="${cx + 8}" y="52" font-size="11.5" font-weight="700" fill="#64748b">↑ 3M 超額%</text>
         <text x="${w - 18}" y="${cy - 9}" text-anchor="end" font-size="11.5" font-weight="700" fill="#64748b">6M 超額% →</text>
         ${dots}
+        ${bullSvg}
       </svg>`;
     }
 
@@ -568,7 +639,7 @@
       </svg>`;
 
       document.getElementById('cycle-svg-box').innerHTML = state.cycleView === 'quad'
-        ? buildMobileQuadSvg(cr.etfs || [])
+        ? buildMobileQuadSvg(cr.etfs || [], curPhase)
         : waveSvg;
       document.getElementById('cycle-timeline').classList.toggle('hidden', state.cycleView === 'quad');
       document.getElementById('cycle-detail-card').classList.toggle('hidden', state.cycleView === 'quad');
