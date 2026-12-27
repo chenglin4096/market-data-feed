@@ -110,7 +110,7 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
     XSMO: [...dates].reverse().map((dt) => ({ date: dt, close: 100 + (dates.indexOf(dt)) * 0.2 })),
     XMMO: [...dates].reverse().map((dt) => ({ date: dt, close: 100 + (dates.indexOf(dt)) * 0.2 })),
     SPMO: [...dates].reverse().map((dt) => ({ date: dt, close: 100 + (dates.indexOf(dt)) * 0.2 })),
-    MGV: [], IVE: [], IJR: [], AVUV: [], QUAL: [], SPHQ: [], USMV: [], VFLO: [], DUHP: [], VIG: []
+    MGV: [], IVE: [], IJR: [], AVUV: [], JQUA: [], QUAL: [], SPHQ: [], SPLV: [], USMV: [], VFLO: [], DUHP: [], VIG: []
   };
   const aligned = alignAndComputeExcessReturns(spyRows, etfMap);
   assert.ok(aligned);
@@ -230,8 +230,10 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
     XSMO: makeDaily('2025-01-01', 730, i => 100 + i * 0.2),
     XMMO: makeDaily('2025-01-01', 730, i => 100 + i * 0.2),
     SPMO: makeDaily('2025-01-01', 730, i => 100 + i * 0.2),
+    JQUA: makeDaily('2025-01-01', 730, i => 100 + i * 0.05),
     QUAL: makeDaily('2025-01-01', 730, i => 100 + i * 0.05),
     SPHQ: makeDaily('2025-01-01', 730, i => 100 + i * 0.05),
+    SPLV: makeDaily('2025-01-01', 730, i => 100 + i * 0.05),
     USMV: makeDaily('2025-01-01', 730, i => 100 + i * 0.05),
     VFLO: makeDaily('2025-01-01', 730, i => 100 + i * 0.05),
     DUHP: makeDaily('2025-01-01', 730, i => 100 + i * 0.05),

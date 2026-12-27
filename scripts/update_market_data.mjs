@@ -40,13 +40,13 @@ export const FACTOR_ETFS = [
   },
   {
     symbol: 'QUAL', factor: 'Quality', zh: '品質因子', phase: 'Slowdown',
-    composition: '50% QUAL + 50% SPHQ',
-    components: [{ symbol: 'QUAL', weight: 50 }, { symbol: 'SPHQ', weight: 50 }]
+    composition: '20% JQUA + 40% QUAL + 40% SPHQ',
+    components: [{ symbol: 'JQUA', weight: 20 }, { symbol: 'QUAL', weight: 40 }, { symbol: 'SPHQ', weight: 40 }]
   },
   {
     symbol: 'USMV', factor: 'Low Vol.', zh: '低波動因子', phase: 'Slowdown',
-    composition: '100% USMV',
-    components: [{ symbol: 'USMV', weight: 100 }]
+    composition: '30% SPLV + 70% USMV',
+    components: [{ symbol: 'SPLV', weight: 30 }, { symbol: 'USMV', weight: 70 }]
   },
   {
     symbol: 'PROF', factor: 'Profitability', zh: '獲利因子', phase: 'Contraction',
