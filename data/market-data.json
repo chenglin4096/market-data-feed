@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-27T02:24:44.006Z",
+  "generatedAt": "2026-12-28T02:45:07.182Z",
   "source": "github-actions",
   "publicDataOnly": true,
   "indicators": {
@@ -773,7 +773,7 @@
         "factorLeaderZh": "復甦（價值／規模領先）",
         "scores": {
           "Recovery": -0.64,
-          "Expansion": -3.08,
+          "Expansion": -3.09,
           "Defensive": -4.87
         },
         "macro": {
@@ -799,7 +799,7 @@
         "factorLeaderZh": "復甦（價值／規模領先）",
         "scores": {
           "Recovery": 7.31,
-          "Expansion": 0.99,
+          "Expansion": 0.98,
           "Defensive": 2.33
         },
         "macro": {
@@ -816,7 +816,7 @@
         "baseDate6m": "2025-12-24",
         "leaderPhase": "Expansion",
         "leaderZh": "擴張期",
-        "leaderScore": 17.59,
+        "leaderScore": 17.58,
         "macroLevel": 1.206,
         "macroMomentum": 0.649,
         "macroPhase": "Expansion",
@@ -825,7 +825,7 @@
         "factorLeaderZh": "擴張（動量領先）",
         "scores": {
           "Recovery": 4.72,
-          "Expansion": 17.59,
+          "Expansion": 17.58,
           "Defensive": -0.51
         },
         "macro": {
@@ -852,7 +852,7 @@
         "scores": {
           "Recovery": -6.34,
           "Expansion": 1.33,
-          "Defensive": -3.72
+          "Defensive": -3.71
         },
         "macro": {
           "hy": 2.8,
@@ -3420,15 +3420,15 @@
           "o": 41118.57,
           "h": 42655.36,
           "l": 34847.88,
-          "c": 38040.02
+          "c": 37827.69
         }
       ]
     }
   },
   "fxUsdTwd": {
-    "rate": 32.98,
-    "changePct": -0.21,
-    "date": "2026-12-26"
+    "rate": 33.05,
+    "changePct": -0.02,
+    "date": "2026-12-28"
   },
   "quotes": [
     {
@@ -3592,11 +3592,11 @@
       "name": "元大台灣50正2",
       "market": "TW",
       "currency": "TWD",
-      "price": 23.46,
-      "prevClose": 22.3,
-      "change": 1.16,
-      "changePct": 5.2,
-      "date": "2026-12-24",
+      "price": 23.13,
+      "prevClose": 23.46,
+      "change": -0.33,
+      "changePct": -1.41,
+      "date": "2026-12-28",
       "status": "ok"
     },
     {
@@ -3604,11 +3604,11 @@
       "name": "富邦臺灣加權正2",
       "market": "TW",
       "currency": "TWD",
-      "price": 196,
-      "prevClose": 186.95,
-      "change": 9.05,
-      "changePct": 4.84,
-      "date": "2026-12-24",
+      "price": 193,
+      "prevClose": 196,
+      "change": -3,
+      "changePct": -1.53,
+      "date": "2026-12-28",
       "status": "ok"
     },
     {
@@ -3616,11 +3616,11 @@
       "name": "國泰US短期公債",
       "market": "TW",
       "currency": "TWD",
-      "price": 51.4,
+      "price": 51.45,
       "prevClose": 51.4,
-      "change": 0,
-      "changePct": 0,
-      "date": "2026-12-24",
+      "change": 0.05,
+      "changePct": 0.1,
+      "date": "2026-12-28",
       "status": "ok"
     }
   ],
