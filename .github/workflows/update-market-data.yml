@@ -2,8 +2,11 @@ name: Update Public Market Data
 
 on:
   schedule:
-    # 每日 UTC 23:00（台灣時間每日早上 07:00，美股收盤後）
-    - cron: '0 23 * * *'
+    # 避開整點尖峰，降低 GitHub Actions 排程延遲／漏跑
+    # 每日 UTC 22:17（台灣時間每日早上 06:17，全年皆在美股收盤後）
+    - cron: '17 22 * * *'
+    # 每日 UTC 06:17（台灣時間每日下午 14:17，台股收盤後）
+    - cron: '17 6 * * *'
   workflow_dispatch:
 
 permissions:

@@ -209,12 +209,17 @@
       renderCycle();
     }
 
-    function toast(msg) {
+    function toast(msg, tone = 'info', duration = 2800) {
       const el = document.getElementById('toast');
+      const toneMap = {
+        info: 'bg-indigo-50 border-indigo-200 text-indigo-800',
+        warn: 'bg-amber-50 border-amber-200 text-amber-800',
+        error: 'bg-rose-50 border-rose-200 text-rose-800'
+      };
+      el.className = `p-2.5 rounded-xl border text-xs font-medium text-center ${toneMap[tone] || toneMap.info}`;
       el.textContent = msg;
-      el.classList.remove('hidden');
       clearTimeout(toast._t);
-      toast._t = setTimeout(() => el.classList.add('hidden'), 2800);
+      toast._t = setTimeout(() => el.classList.add('hidden'), duration);
     }
 
     function switchTab(t) {
@@ -242,6 +247,7 @@
 
     async function loadMarketData(silent = true) {
       const btn = document.getElementById('btn-sync');
+      const prevGeneratedAt = state.data?.generatedAt || null;
       btn.disabled = true;
       btn.textContent = '更新中';
       try {
@@ -249,14 +255,23 @@
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         if (!json?.indicators || !json?.cycleRotation) throw new Error('公開快照格式不符');
+        const nextGeneratedAt = json.generatedAt || null;
         state.data = json;
         renderAll();
-        const dtStr = json.generatedAt ? new Date(json.generatedAt).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+        const dtStr = nextGeneratedAt
+          ? new Date(nextGeneratedAt).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+          : '';
         document.getElementById('header-sub').textContent = `公開快照更新：${dtStr}（免登入・無個資）`;
-        if (!silent) toast('✓ 已同步最新總經、景氣與參考報價');
+        if (!silent) {
+          if (prevGeneratedAt && nextGeneratedAt && prevGeneratedAt === nextGeneratedAt) {
+            toast(`目前快照尚未產生新版（最後更新：${dtStr}）。此頁僅讀取每日快照，按更新不會即時重抓股價`, 'warn', 4500);
+          } else {
+            toast(dtStr ? `✓ 已同步最新公開快照（更新：${dtStr}）` : '✓ 已同步最新總經、景氣與參考報價', 'info', 2800);
+          }
+        }
       } catch (err) {
         document.getElementById('header-sub').textContent = `更新失敗：${err.message || err}`;
-        if (!silent) toast(`⚠️ 更新失敗：${err.message || err}`);
+        if (!silent) toast(`⚠️ 更新失敗：${err.message || err}`, 'error', 3500);
       } finally {
         btn.disabled = false;
         btn.textContent = '⟳ 更新';
