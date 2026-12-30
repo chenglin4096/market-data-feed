@@ -19,7 +19,10 @@ import {
   alignAndComputeCycleHistory,
   extractQuoteFromYahooChart,
   parseFredCsv,
-  extractForwardPePoints
+  extractForwardPePoints,
+  computeFedNetLiquiditySeries,
+  computeSofrIorbSpread,
+  evaluateLiquidityRisk
 } from './update_market_data.mjs';
 import {
   evaluateTacticalStrategy,
@@ -423,6 +426,74 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
   const incompleteMacro = buildUsMacroFromIndicators({ indpro: { value: 1.5, date: '2026-11-01', history: [] } });
   assert.equal(incompleteMacro.score, null);
   assert.equal(scoreToLight(40).name, '紅燈');
+}
+
+// 14. 獨立資金流動性寬鬆度評分（單位換算防呆、向前對齊、寬鬆導向 0=緊縮 / 100=寬鬆、缺值排除）
+{
+  const makeWeekly = (startIso, n, fn) => {
+    const out = [];
+    const d = new Date(`${startIso}T00:00:00Z`);
+    for (let i = 0; i < n; i++) {
+      out.push({ date: d.toISOString().slice(0, 10), value: String(fn(i)) });
+      d.setUTCDate(d.getUTCDate() + 7);
+    }
+    return out;
+  };
+  // WALCL 百萬美元、WTREGEN 百萬美元、RRPONTSYD 十億美元（必須 ×1000）
+  const walcl = makeWeekly('2026-09-02', 16, i => 6700000 + i * 10000);
+  const tga   = makeWeekly('2026-09-02', 16, () => 900000);
+  const rrp   = [{ date: '2026-09-01', value: '50' }, { date: '2026-12-16', value: '1.5' }]; // 50B -> 50000M
+  const netLiq = computeFedNetLiquiditySeries(walcl, tga, rrp);
+  // 最後一點：6,850,000 - 900,000 - 1,500 = 5,948,500M = 5.949T
+  assert.equal(netLiq.valueT, 5.949);
+  assert.ok(netLiq.chg4wPct > 0 && netLiq.chg13wPct > 0);
+
+  const sofr = [
+    { date: '2026-12-22', value: '4.17' },
+    { date: '2026-12-23', value: '4.19' },
+    { date: '2026-12-24', value: '4.22' },
+    { date: '2026-12-28', value: '4.22' },
+    { date: '2026-12-29', value: '4.25' }
+  ];
+  const iorb = [{ date: '2026-12-01', value: '4.15' }];
+  const sp = computeSofrIorbSpread(sofr, iorb);
+  assert.equal(sp.valueBps, 10);
+  assert.equal(sp.median5dBps, 7);
+  assert.equal(sp.isQuarterEnd, true);
+
+  const ref = new Date('2026-12-30T00:00:00Z');
+  // 寬鬆情境 → 高分
+  const easyRes = evaluateLiquidityRisk({
+    netLiq: { valueT: 6.2, chg4wPct: 3.0, chg13wPct: 4.0, date: '2026-12-23' },
+    sofrIorb: { valueBps: -4, median5dBps: -3, date: '2026-12-29' },
+    stlfsi4: { value: -0.8, date: '2026-12-18', status: 'ok' },
+    hySpread: { value: 2.8, prev: 2.9, date: '2026-12-28', status: 'ok' },
+    refDate: ref
+  });
+  assert.ok(easyRes.score >= 85, `寬鬆情境應為高分，實得 ${easyRes.score}`);
+  assert.equal(easyRes.direction, 'easing-high');
+
+  // 緊縮情境 → 低分
+  const tightRes = evaluateLiquidityRisk({
+    netLiq: { valueT: 5.5, chg4wPct: -3.5, chg13wPct: -4.5, date: '2026-12-23' },
+    sofrIorb: { valueBps: 14, median5dBps: 12, date: '2026-12-29' },
+    stlfsi4: { value: 1.8, date: '2026-12-18', status: 'ok' },
+    hySpread: { value: 6.2, prev: 5.3, date: '2026-12-28', status: 'ok' },
+    refDate: ref
+  });
+  assert.ok(tightRes.score <= 20, `緊縮情境應為低分，實得 ${tightRes.score}`);
+
+  // 異常值與缺值必須排除，不可產生 NaN
+  const partialRes = evaluateLiquidityRisk({
+    netLiq: { valueT: 99.9, chg4wPct: 0, chg13wPct: 0, date: '2026-12-23' }, // 超出上限應被攔截
+    sofrIorb: null,
+    stlfsi4: { value: -0.24, date: '2026-12-18', status: 'ok' },
+    hySpread: null,
+    refDate: ref
+  });
+  assert.equal(partialRes.validCount, 1);
+  assert.equal(partialRes.score, 75);
+  assert.equal(partialRes.components[0].status, 'blocked');
 }
 
 console.log('ALL_MARKET_DATA_TESTS_PASSED');

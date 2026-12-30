@@ -19,7 +19,14 @@ export const GUARDRAILS = {
   stlfsi4: { min: -2.5,   max: 8.0,     maxJumpAbs: 1.5, maxStaleDays: 21, unit: 'σ',  freq: 'weekly',  provider: 'FRED:STLFSI4',      label: '短期金融壓力指數 (STLFSI4)' },
   vix:     { min: 8,      max: 95,      maxJumpAbs: 20,  maxStaleDays: 10, unit: '',   freq: 'daily',   provider: 'FRED:VIXCLS',       label: 'VIX 恐慌指數 (VIXCLS)' },
   fwdpe:   { min: 8.0,    max: 40.0,    maxJumpAbs: 4.0, maxStaleDays: 21, unit: 'x',  freq: 'daily',   provider: 'historyofmarket',   label: 'S&P 500 前瞻本益比 (SPY)' },
-  hySpread:{ min: 1.5,    max: 22.0,    maxJumpAbs: 1.5, maxStaleDays: 10, unit: '%',  freq: 'daily',   provider: 'FRED:BAMLH0A0HYM2', label: '高收益債信用利差 (BAMLH0A0HYM2)' }
+  hySpread:{ min: 1.5,    max: 22.0,    maxJumpAbs: 1.5, maxStaleDays: 10, unit: '%',  freq: 'daily',   provider: 'FRED:BAMLH0A0HYM2', label: '高收益債信用利差 (BAMLH0A0HYM2)' },
+  walcl:       { min: 2000000, max: 15000000, maxJumpPct: 15, maxStaleDays: 21, unit: '百萬美元', freq: 'weekly', provider: 'FRED:WALCL',     label: 'Fed 總資產 (WALCL)' },
+  wtregen:     { min: 10000,   max: 3000000,  maxJumpPct: 80, maxStaleDays: 21, unit: '百萬美元', freq: 'weekly', provider: 'FRED:WTREGEN',   label: '財政部一般帳戶 (WTREGEN)' },
+  rrpontsyd:   { min: 0,       max: 3500,     maxJumpAbs: 500, maxStaleDays: 10, unit: '十億美元', freq: 'daily', provider: 'FRED:RRPONTSYD', label: '隔夜逆回購 (RRPONTSYD)' },
+  sofr:        { min: 0,       max: 12,       maxJumpAbs: 1.5, maxStaleDays: 10, unit: '%',        freq: 'daily', provider: 'FRED:SOFR',      label: '隔夜融資利率 (SOFR)' },
+  iorb:        { min: 0,       max: 12,       maxJumpAbs: 1.5, maxStaleDays: 10, unit: '%',        freq: 'daily', provider: 'FRED:IORB',      label: '準備金餘額利率 (IORB)' },
+  netLiquidity:{ min: 2.0,     max: 12.0,     maxJumpPct: 15, maxStaleDays: 21, unit: '兆美元',   freq: 'weekly', provider: 'FRED:WALCL-TGA-RRP', label: 'Fed 淨流動性' },
+  sofrIorb:    { min: -50,     max: 100,      maxJumpAbs: 50, maxStaleDays: 10, unit: 'bps',      freq: 'daily', provider: 'FRED:SOFR-IORB', label: 'SOFR - IORB 利差' }
 };
 
 export const FACTOR_ETFS = [
@@ -254,6 +261,255 @@ export function alignAndComputeExcessReturns(spyRows, etfRowsMap) {
   });
 
   return { asOfDate, baseDate3m, baseDate6m, priceBasis: 'adjclose', etfs };
+}
+
+export function clampLiquidityScore(v) {
+  return Math.max(0, Math.min(100, Math.round(v)));
+}
+
+export function isQuarterEndDate(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))) return false;
+  const m = Number(dateStr.slice(5, 7));
+  const d = Number(dateStr.slice(8, 10));
+  return (m === 3 || m === 6 || m === 9 || m === 12) && d >= 24;
+}
+
+/**
+ * 計算聯準會淨流動性（兆美元）：
+ * WALCL (百萬美元) - WTREGEN (百萬美元) - RRPONTSYD (十億美元 × 1000)
+ * 嚴格以 WALCL 週報日為主軸，TGA 與 ON RRP 採 <= 該日最近一筆觀察值向前對齊。
+ */
+export function computeFedNetLiquiditySeries(walclRaw, tgaRaw, rrpRaw) {
+  const toAsc = (obs) => filterValidObs(obs).sort((a, b) => a.date.localeCompare(b.date));
+  const wAsc = toAsc(walclRaw);
+  const tAsc = toAsc(tgaRaw);
+  const rAsc = toAsc(rrpRaw);
+  if (wAsc.length === 0 || tAsc.length === 0 || rAsc.length === 0) return null;
+
+  const findLE = (arr, dt) => {
+    let lo = 0, hi = arr.length - 1, ans = null;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (arr[mid].date <= dt) { ans = arr[mid]; lo = mid + 1; }
+      else hi = mid - 1;
+    }
+    return ans;
+  };
+
+  const series = [];
+  for (const w of wAsc) {
+    const t = findLE(tAsc, w.date);
+    const r = findLE(rAsc, w.date);
+    if (!t || !r) continue;
+    const valMillions = w.value - t.value - r.value * 1000;
+    const valueT = Number((valMillions / 1e6).toFixed(4));
+    series.push({
+      date: w.date,
+      valueT,
+      walclT: Number((w.value / 1e6).toFixed(3)),
+      tgaT: Number((t.value / 1e6).toFixed(3)),
+      rrpB: Number(r.value.toFixed(3))
+    });
+  }
+  if (series.length === 0) return null;
+
+  const latest = series[series.length - 1];
+  const prev4w = series.length >= 5 ? series[series.length - 5] : null;
+  const prev13w = series.length >= 14 ? series[series.length - 14] : null;
+  const chg4wPct = (prev4w && prev4w.valueT > 0) ? Number((((latest.valueT / prev4w.valueT) - 1) * 100).toFixed(2)) : null;
+  const chg13wPct = (prev13w && prev13w.valueT > 0) ? Number((((latest.valueT / prev13w.valueT) - 1) * 100).toFixed(2)) : null;
+  const win52 = series.slice(-52).map(x => x.valueT);
+  const rank52 = win52.filter(v => v <= latest.valueT).length;
+  const pct52w = win52.length > 0 ? Math.round((rank52 / win52.length) * 100) : null;
+
+  return {
+    valueT: Number(latest.valueT.toFixed(3)),
+    date: latest.date,
+    walclT: latest.walclT,
+    tgaT: latest.tgaT,
+    rrpB: latest.rrpB,
+    chg4wPct,
+    chg13wPct,
+    pct52w,
+    min52wT: Number(Math.min(...win52).toFixed(3)),
+    max52wT: Number(Math.max(...win52).toFixed(3)),
+    history: series.slice(-52).map(x => ({ date: x.date, value: Number(x.valueT.toFixed(3)) }))
+  };
+}
+
+/**
+ * 計算 SOFR - IORB 短端融資利差（bps），取近 5 個交易日中位數以降低季末窗口雜訊
+ */
+export function computeSofrIorbSpread(sofrRaw, iorbRaw) {
+  const sAsc = filterValidObs(sofrRaw).sort((a, b) => a.date.localeCompare(b.date));
+  const iAsc = filterValidObs(iorbRaw).sort((a, b) => a.date.localeCompare(b.date));
+  if (sAsc.length === 0 || iAsc.length === 0) return null;
+
+  const findLE = (arr, dt) => {
+    let lo = 0, hi = arr.length - 1, ans = null;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (arr[mid].date <= dt) { ans = arr[mid]; lo = mid + 1; }
+      else hi = mid - 1;
+    }
+    return ans;
+  };
+
+  const pts = [];
+  for (const s of sAsc) {
+    const io = findLE(iAsc, s.date);
+    if (!io) continue;
+    const bps = Number(((s.value - io.value) * 100).toFixed(1));
+    pts.push({ date: s.date, sofr: Number(s.value.toFixed(2)), iorb: Number(io.value.toFixed(2)), bps });
+  }
+  if (pts.length === 0) return null;
+
+  const latest = pts[pts.length - 1];
+  const last5 = pts.slice(-5).map(p => p.bps).sort((a, b) => a - b);
+  const mid = Math.floor(last5.length / 2);
+  const median5dBps = last5.length % 2 === 1
+    ? last5[mid]
+    : Number(((last5[mid - 1] + last5[mid]) / 2).toFixed(1));
+
+  return {
+    valueBps: latest.bps,
+    median5dBps,
+    sofr: latest.sofr,
+    iorb: latest.iorb,
+    date: latest.date,
+    isQuarterEnd: isQuarterEndDate(latest.date),
+    history: pts.slice(-60).map(p => ({ date: p.date, value: p.bps }))
+  };
+}
+
+/**
+ * 寬鬆導向流動性綜合評分（對齊原晴雨表方向：0 = 極度緊縮／壓力大，100 = 極度寬鬆／資金充裕）
+ * 缺值或防呆攔截之維度自動排除於分母，絕不自填假數字。
+ */
+export function evaluateLiquidityRisk({ netLiq = null, sofrIorb = null, stlfsi4 = null, hySpread = null, refDate = new Date() } = {}) {
+  const components = [];
+
+  // 1. Fed 淨流動性動能 (40%)：chgMix = 0.4 * 4W% + 0.6 * 13W% [-5%, +5%] -> [0, 100]
+  if (netLiq && Number.isFinite(Number(netLiq.valueT))) {
+    const guard = validateIndicatorValue('netLiquidity', Number(netLiq.valueT), null, netLiq.date, refDate);
+    if (guard.ok) {
+      const has4 = Number.isFinite(Number(netLiq.chg4wPct));
+      const has13 = Number.isFinite(Number(netLiq.chg13wPct));
+      if (has4 || has13) {
+        const chgMix = (has4 && has13)
+          ? (0.4 * Number(netLiq.chg4wPct) + 0.6 * Number(netLiq.chg13wPct))
+          : Number(has13 ? netLiq.chg13wPct : netLiq.chg4wPct);
+        components.push({
+          key: 'netLiquidity',
+          label: 'Fed 淨流動性',
+          weight: 40,
+          score: clampLiquidityScore(((chgMix + 5) / 10) * 100),
+          status: guard.status,
+          date: netLiq.date,
+          error: guard.status === 'stale' ? guard.reason : null
+        });
+      }
+    } else {
+      components.push({ key: 'netLiquidity', label: 'Fed 淨流動性', weight: 40, score: null, status: 'blocked', date: netLiq.date || null, error: guard.reason });
+    }
+  } else {
+    components.push({ key: 'netLiquidity', label: 'Fed 淨流動性', weight: 40, score: null, status: 'error', date: null, error: netLiq?.error || '尚無有效資料' });
+  }
+
+  // 2. SOFR - IORB 短端融資利差 (25%)：[+15 bps, -5 bps] -> [0, 100]
+  if (sofrIorb && Number.isFinite(Number(sofrIorb.median5dBps))) {
+    const guard = validateIndicatorValue('sofrIorb', Number(sofrIorb.median5dBps), null, sofrIorb.date, refDate);
+    if (guard.ok) {
+      components.push({
+        key: 'sofrIorb',
+        label: 'SOFR − IORB 利差',
+        weight: 25,
+        score: clampLiquidityScore(((15 - Number(sofrIorb.median5dBps)) / 20) * 100),
+        status: guard.status,
+        date: sofrIorb.date,
+        error: guard.status === 'stale' ? guard.reason : null
+      });
+    } else {
+      components.push({ key: 'sofrIorb', label: 'SOFR − IORB 利差', weight: 25, score: null, status: 'blocked', date: sofrIorb.date || null, error: guard.reason });
+    }
+  } else {
+    components.push({ key: 'sofrIorb', label: 'SOFR − IORB 利差', weight: 25, score: null, status: 'error', date: null, error: sofrIorb?.error || '尚無有效資料' });
+  }
+
+  // 3. STLFSI4 金融壓力指數 (20%)：對齊晴雨表既有公式 [-1.0, +2.0] -> [100, 0]
+  if (stlfsi4 && Number.isFinite(Number(stlfsi4.value)) && stlfsi4.status !== 'blocked' && stlfsi4.status !== 'error') {
+    const guard = validateIndicatorValue('stlfsi4', Number(stlfsi4.value), null, stlfsi4.date, refDate);
+    if (guard.ok) {
+      components.push({
+        key: 'stlfsi4',
+        label: '金融壓力指數 (STLFSI4)',
+        weight: 20,
+        score: clampLiquidityScore(100 - ((Number(stlfsi4.value) - (-1.0)) / (2.0 - (-1.0))) * 100),
+        status: guard.status,
+        date: stlfsi4.date,
+        error: guard.status === 'stale' ? guard.reason : null
+      });
+    } else {
+      components.push({ key: 'stlfsi4', label: '金融壓力指數 (STLFSI4)', weight: 20, score: null, status: 'blocked', date: stlfsi4.date || null, error: guard.reason });
+    }
+  } else {
+    components.push({ key: 'stlfsi4', label: '金融壓力指數 (STLFSI4)', weight: 20, score: null, status: 'error', date: stlfsi4?.date || null, error: stlfsi4?.error || '尚無有效資料' });
+  }
+
+  // 4. 高收益債信用利差 HY (15%)：[6.5%, 2.5%] -> [0, 100]，若 20 日快速走闊額外扣分
+  if (hySpread && Number.isFinite(Number(hySpread.value)) && hySpread.status !== 'blocked' && hySpread.status !== 'error') {
+    const guard = validateIndicatorValue('hySpread', Number(hySpread.value), null, hySpread.date, refDate);
+    if (guard.ok) {
+      const hy = Number(hySpread.value);
+      const hyDelta = Number.isFinite(Number(hySpread.prev)) ? (hy - Number(hySpread.prev)) : 0;
+      const base = ((6.5 - hy) / 4.0) * 100;
+      const penalty = hyDelta > 0 ? Math.min(20, hyDelta * 25) : 0;
+      components.push({
+        key: 'hySpread',
+        label: '高收益債利差 (HY)',
+        weight: 15,
+        score: clampLiquidityScore(base - penalty),
+        status: guard.status,
+        date: hySpread.date,
+        error: guard.status === 'stale' ? guard.reason : null
+      });
+    } else {
+      components.push({ key: 'hySpread', label: '高收益債利差 (HY)', weight: 15, score: null, status: 'blocked', date: hySpread.date || null, error: guard.reason });
+    }
+  } else {
+    components.push({ key: 'hySpread', label: '高收益債利差 (HY)', weight: 15, score: null, status: 'error', date: hySpread?.date || null, error: hySpread?.error || '尚無有效資料' });
+  }
+
+  let wSum = 0, wTot = 0, validCount = 0;
+  for (const c of components) {
+    if (Number.isFinite(c.score)) {
+      wSum += c.score * c.weight;
+      wTot += c.weight;
+      validCount++;
+    }
+  }
+  const score = wTot > 0 ? Math.round(wSum / wTot) : null;
+  let level = { key: 'unknown', label: '資料不足' };
+  if (score !== null) {
+    if (score <= 20) level = { key: 'extreme_tight', label: '極度緊縮' };
+    else if (score <= 40) level = { key: 'tight', label: '偏緊警戒' };
+    else if (score <= 60) level = { key: 'neutral', label: '常態中性' };
+    else if (score <= 80) level = { key: 'easy', label: '溫和寬鬆' };
+    else level = { key: 'abundant', label: '極度寬鬆' };
+  }
+
+  const dates = components.map(c => c.date).filter(Boolean).sort();
+  return {
+    direction: 'easing-high',
+    score,
+    level,
+    validCount,
+    totalCount: components.length,
+    asOfDate: dates.length ? dates[dates.length - 1] : null,
+    netLiquidity: netLiq && Number.isFinite(Number(netLiq.valueT)) ? { ...netLiq, status: components[0].status, error: components[0].error } : null,
+    sofrIorb: sofrIorb && Number.isFinite(Number(sofrIorb.median5dBps)) ? { ...sofrIorb, status: components[1].status, error: components[1].error } : null,
+    components
+  };
 }
 
 /**
@@ -1033,6 +1289,46 @@ async function main() {
     warnings.push(`FX USDTWD: ${err.message || err}`);
   }
 
+  // 獨立資金流動性寬鬆度評分（WALCL, WTREGEN, RRPONTSYD, SOFR, IORB + 重用 STLFSI4 & HY）
+  let liquidityRisk = prev?.liquidityRisk || null;
+  try {
+    const liqJobs = [
+      { key: 'walcl',     id: 'WALCL',     limit: 70 },
+      { key: 'wtregen',   id: 'WTREGEN',   limit: 70 },
+      { key: 'rrpontsyd', id: 'RRPONTSYD', limit: 360 },
+      { key: 'sofr',      id: 'SOFR',      limit: 120 },
+      { key: 'iorb',      id: 'IORB',      limit: 120 }
+    ];
+    const liqRaw = {};
+    for (const lj of liqJobs) {
+      try {
+        const { obs } = await fetchFred(lj.id, fredKey, lj.limit);
+        const valid = filterValidObs(obs);
+        if (valid.length === 0) throw new Error('無有效觀察值');
+        const check = validateIndicatorValue(lj.key, valid[0].value, null, valid[0].date);
+        if (!check.ok) throw new Error(`防呆攔截：${check.reason}`);
+        liqRaw[lj.key] = obs;
+      } catch (err) {
+        warnings.push(`liquidity:${lj.key}: ${err.message || err}`);
+        liqRaw[lj.key] = [];
+      }
+    }
+    const netLiq = computeFedNetLiquiditySeries(liqRaw.walcl, liqRaw.wtregen, liqRaw.rrpontsyd);
+    const sofrIorb = computeSofrIorbSpread(liqRaw.sofr, liqRaw.iorb);
+    liquidityRisk = evaluateLiquidityRisk({
+      netLiq,
+      sofrIorb,
+      stlfsi4: indicators.stlfsi4 || null,
+      hySpread
+    });
+    if (liquidityRisk.validCount === 0 && prev?.liquidityRisk?.score !== undefined) {
+      warnings.push('liquidityRisk: 本次無有效流動性資料，保留前次快照');
+      liquidityRisk = prev.liquidityRisk;
+    }
+  } catch (err) {
+    warnings.push(`liquidityRisk: ${err.message || err}`);
+  }
+
   const tacticalMonitor = await buildTacticalMonitor(indicators, warnings, prev?.tacticalMonitor || null);
 
   const mainKeys = ['icsa', 'indpro', 'rsafs', 'unrate', 't10y2y', 'stlfsi4', 'vix', 'fwdpe'];
@@ -1044,6 +1340,7 @@ async function main() {
     source: 'github-actions',
     publicDataOnly: true,
     indicators,
+    liquidityRisk,
     cycleRotation,
     tacticalMonitor,
     fxUsdTwd,
