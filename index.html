@@ -62,6 +62,7 @@
         <div id="baro-updated" class="text-xs text-slate-400"></div>
       </div>
       <div id="baro-cards" class="grid grid-cols-2 gap-2.5"></div>
+      <div id="mob-liquidity-card" class="card p-4 space-y-2.5"></div>
     </section>
 
     <!-- TAB 2: CYCLE WAVE (V4) -->
@@ -381,6 +382,99 @@
           <div class="text-[11px] text-slate-400 font-mono">${d.date || ''} · ${d.meta.freq}更</div>
         </div>`;
       }).join('');
+      renderMobileLiquidity();
+    }
+
+    function buildMobLiqSparkSvg(history) {
+      if (!Array.isArray(history) || history.length < 3) return '';
+      const vals = history.map(p => Number(p.value)).filter(Number.isFinite);
+      if (vals.length < 3) return '';
+      const w = 180, h = 34, pad = 3;
+      const min = Math.min(...vals), max = Math.max(...vals);
+      const span = (max - min) || 0.01;
+      const pts = vals.map((v, i) => `${(pad + (i / (vals.length - 1)) * (w - pad * 2)).toFixed(1)},${(h - pad - ((v - min) / span) * (h - pad * 2)).toFixed(1)}`).join(' ');
+      const stroke = vals[vals.length - 1] >= vals[0] ? '#059669' : '#e11d48';
+      return `<svg viewBox="0 0 ${w} ${h}" class="w-full h-8 overflow-visible"><polyline fill="none" stroke="${stroke}" stroke-width="2" stroke-linejoin="round" points="${pts}"/></svg>`;
+    }
+
+    function renderMobileLiquidity() {
+      const el = document.getElementById('mob-liquidity-card');
+      if (!el) return;
+      const toNum = v => (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))) ? Number(v) : null;
+      const lr = state.data?.liquidityRisk || null;
+      if (!lr) {
+        el.innerHTML = `<div class="text-xs text-slate-400 text-center">尚無資金流動性快照資料</div>`;
+        return;
+      }
+      const score = toNum(lr.score);
+      const lvlLabel = lr.level?.label || '資料不足';
+      const weakAlerts = (Array.isArray(lr.components) ? lr.components : []).filter(c => {
+        const s = toNum(c.score);
+        return s !== null && s <= 25;
+      });
+      const pillCls = score === null
+        ? 'bg-slate-100 text-slate-600 border-slate-200'
+        : score <= 20 ? 'bg-rose-50 text-rose-700 border-rose-200'
+        : score <= 40 ? 'bg-orange-50 text-orange-700 border-orange-200'
+        : score <= 60 ? 'bg-amber-50 text-amber-800 border-amber-200'
+        : score <= 80 ? 'bg-teal-50 text-teal-700 border-teal-200'
+        : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      const barCol = s => s === null ? '#94a3b8' : s <= 20 ? '#e11d48' : s <= 40 ? '#f97316' : s <= 60 ? '#eab308' : s <= 80 ? '#14b8a6' : '#059669';
+
+      const compMap = Object.fromEntries((Array.isArray(lr.components) ? lr.components : []).map(c => [c.key, c]));
+      const nl = lr.netLiquidity || null;
+      const si = lr.sofrIorb || null;
+      const stVal = toNum(state.data?.indicators?.stlfsi4?.value);
+      const hyVal = toNum(state.data?.cycleRotation?.hySpread?.value);
+      const hyPrev = toNum(state.data?.cycleRotation?.hySpread?.prev);
+      const hyDelta = (hyVal !== null && hyPrev !== null) ? +(hyVal - hyPrev).toFixed(2) : null;
+
+      const miniCard = (label, w, comp, valHtml, extraHtml = '') => {
+        const sc = comp ? toNum(comp.score) : null;
+        return `<div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+          <div class="flex items-center justify-between gap-1 text-[11px]">
+            <span class="font-bold text-slate-700 truncate">${label}</span>
+            <span class="font-mono font-bold text-slate-900 shrink-0">${sc !== null ? `${sc}分` : '—'}</span>
+          </div>
+          <div class="font-mono font-extrabold text-sm text-slate-900 leading-tight">${valHtml}</div>
+          ${extraHtml}
+          <div class="h-1.5 rounded-full bg-slate-200 overflow-hidden"><div class="h-full rounded-full" style="width:${sc !== null ? sc : 0}%;background:${barCol(sc)}"></div></div>
+          <div class="text-[10px] text-slate-400 font-mono">權重 ${w}% · ${comp?.date || '—'}</div>
+        </div>`;
+      };
+
+      const nlVal = (nl && toNum(nl.valueT) !== null) ? `${toNum(nl.valueT).toFixed(3)}<span class="text-[10.5px] font-normal text-slate-500 ml-0.5">兆美元</span>` : '—';
+      const nlExtra = (nl && toNum(nl.valueT) !== null)
+        ? `<div class="text-[10px] font-mono text-slate-500">4W ${toNum(nl.chg4wPct) >= 0 ? '+' : ''}${toNum(nl.chg4wPct) ?? '—'}% · 13W ${toNum(nl.chg13wPct) >= 0 ? '+' : ''}${toNum(nl.chg13wPct) ?? '—'}%</div>${buildMobLiqSparkSvg(nl.history)}`
+        : '';
+      const siVal = (si && toNum(si.valueBps) !== null) ? `${toNum(si.valueBps) >= 0 ? '+' : ''}${toNum(si.valueBps).toFixed(1)}<span class="text-[10.5px] font-normal text-slate-500 ml-0.5">bps</span>` : '—';
+      const siExtra = (si && toNum(si.valueBps) !== null)
+        ? `<div class="text-[10px] font-mono text-slate-500 flex flex-wrap items-center gap-1"><span>中位 ${toNum(si.median5dBps) >= 0 ? '+' : ''}${toNum(si.median5dBps)}</span>${si.isQuarterEnd ? '<span class="px-1 py-0.5 rounded bg-amber-100 text-amber-800 font-sans text-[9px] font-bold">季末</span>' : ''}</div>`
+        : '';
+      const stTxt = stVal !== null ? `${stVal >= 0 ? '+' : ''}${stVal.toFixed(2)}<span class="text-[10.5px] font-normal text-slate-500 ml-0.5">σ</span>` : '—';
+      const hyTxt = hyVal !== null ? `${hyVal.toFixed(2)}<span class="text-[10.5px] font-normal text-slate-500 ml-0.5">%</span>` : '—';
+      const hyExtra = hyDelta !== null ? `<div class="text-[10px] font-mono ${hyDelta > 0.2 ? 'text-rose-600' : 'text-emerald-700'}">Δ20D ${hyDelta >= 0 ? '+' : ''}${hyDelta.toFixed(2)}%</div>` : '';
+
+      el.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-sm font-extrabold text-slate-900">💧 資金流動性寬鬆度</span>
+          <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${pillCls}">${score !== null ? `${lvlLabel} · ${score}分` : '資料不足'}</span>
+        </div>
+        <div class="text-[11px] text-slate-500">獨立評估｜<strong>0 極度緊縮 → 100 極度寬鬆</strong></div>
+        <div class="space-y-1">
+          <div class="relative h-2.5 rounded-full" style="background:linear-gradient(90deg,#e11d48 0%,#f97316 25%,#eab308 50%,#14b8a6 75%,#059669 100%)">
+            ${score !== null ? `<div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-slate-900 border-2 border-white shadow" style="left:${score}%"></div>` : ''}
+          </div>
+          <div class="flex justify-between text-[9.5px] text-slate-400"><span>0 緊縮</span><span>50 中性</span><span>100 寬鬆</span></div>
+        </div>
+        ${weakAlerts.length > 0 ? `<div class="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px]">⚠️ <strong>短板警報：</strong>${weakAlerts.map(w => `${w.label} ${w.score}分`).join('、')}</div>` : ''}
+        <div class="grid grid-cols-2 gap-2">
+          ${miniCard('Fed 淨流動性', 40, compMap.netLiquidity, nlVal, nlExtra)}
+          ${miniCard('SOFR−IORB', 25, compMap.sofrIorb, siVal, siExtra)}
+          ${miniCard('STLFSI4 壓力', 20, compMap.stlfsi4, stTxt)}
+          ${miniCard('HY 信用利差', 15, compMap.hySpread, hyTxt, hyExtra)}
+        </div>
+      `;
     }
 
     // ===== Cycle Wave (V4) =====
