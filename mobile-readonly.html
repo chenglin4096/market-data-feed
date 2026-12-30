@@ -89,6 +89,15 @@
         <div id="cycle-stance" class="text-sm text-slate-700 leading-relaxed space-y-2"></div>
       </div>
 
+      <div class="card p-4 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-sm font-bold text-slate-800">🚨 緊縮期（Contraction）條件檢核</span>
+          <span id="cycle-con-badge" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 text-slate-600 border border-slate-200">—</span>
+        </div>
+        <div class="text-[11.5px] text-slate-500">主條件成立（防禦領先），且任一警報條件成立即進入緊縮期</div>
+        <div id="cycle-con-checks" class="space-y-1.5 text-xs"></div>
+      </div>
+
       <div class="card p-4 space-y-2">
         <div class="flex items-center justify-between">
           <span class="text-sm font-bold text-slate-800">因子超額報酬（相對 SPY）</span>
@@ -690,8 +699,54 @@
           </div>
           <div class="pt-2 border-t border-slate-700 text-xs space-y-1">
             <div class="text-sky-300 font-bold">總經輔助${pt.macroZh ? `（${pt.macroZh}）` : ''}：水準 ${fmtM(pt.macroLevel)}｜3M動能 ${fmtM(pt.macroMomentum)}</div>
-            <div class="font-mono text-slate-300">IP ${fmtS(m.indpro)} · RS ${fmtS(m.rsafs)} · 10-2 ${fmtS(m.t10y2y)} · HY ${Number.isFinite(Number(m.hy)) ? Number(m.hy).toFixed(2) + '%' : '—'}</div>
+            <div class="font-mono text-slate-300">IP ${fmtS(m.indpro)} · RS ${fmtS(m.rsafs)} · 10-2 ${fmtS(m.t10y2y)} · HY ${m.hy !== null && m.hy !== undefined && Number.isFinite(Number(m.hy)) ? Number(m.hy).toFixed(2) + '%' : '—'}${m.hyDelta !== null && m.hyDelta !== undefined && Number.isFinite(Number(m.hyDelta)) ? ` (Δ${Number(m.hyDelta) >= 0 ? '+' : ''}${Number(m.hyDelta).toFixed(2)}%)` : ''}</div>
           </div>`;
+      }
+
+      const toNum = v => (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))) ? Number(v) : null;
+      const cm = curPt.macro || {};
+      const hyVal = toNum(cr.hySpread?.value) ?? toNum(cm.hy);
+      const hyPrev = toNum(cr.hySpread?.prev);
+      const hyDeltaVal = (hyVal !== null && hyPrev !== null) ? +(hyVal - hyPrev).toFixed(2) : toNum(cm.hyDelta);
+      const ipVal = toNum(cm.indpro) ?? toNum(state.data?.indicators?.indpro?.value);
+      const t10Val = toNum(cm.t10y2y) ?? toNum(state.data?.indicators?.t10y2y?.value);
+      const defLeading = (curPt.factorLeader || mc.factorLeader) === 'Defensive';
+      const hyLevelHit = hyVal !== null && hyVal >= 4.2;
+      const hyDeltaHit = hyDeltaVal !== null && hyDeltaVal >= 0.5;
+      const ipHit = ipVal !== null && ipVal < 0;
+      const t10Hit = t10Val !== null && t10Val < 0;
+      const anyAlertHit = hyLevelHit || hyDeltaHit || ipHit || t10Hit;
+      const conActive = defLeading && anyAlertHit;
+
+      const conBadge = document.getElementById('cycle-con-badge');
+      if (conBadge) {
+        conBadge.textContent = conActive ? '已觸發緊縮' : (anyAlertHit ? '警報已亮（非防禦）' : (defLeading ? '未觸發警報' : '未達主條件'));
+        conBadge.className = conActive
+          ? 'px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-50 text-rose-700 border border-rose-200'
+          : (anyAlertHit
+            ? 'px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200'
+            : 'px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200');
+      }
+      const conRow = (tag, label, valTxt, hit, isPrimary = false) => {
+        const cls = hit
+          ? (isPrimary ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-rose-50 border-rose-200 text-rose-800')
+          : 'bg-slate-50 border-slate-200 text-slate-700';
+        const icon = hit ? (isPrimary ? '●' : '▲') : '○';
+        return `<div class="px-2.5 py-2 rounded-lg border flex items-center justify-between gap-2 ${cls}">
+          <div class="min-w-0 truncate"><span class="font-bold mr-1">${icon}</span><span class="text-[10.5px] font-bold opacity-75 mr-1">[${tag}]</span><span class="font-semibold">${label}</span></div>
+          <span class="font-mono font-bold shrink-0">${valTxt}</span>
+        </div>`;
+      };
+      const conChecks = document.getElementById('cycle-con-checks');
+      if (conChecks) {
+        const fmtPct = (v, sign = true) => v !== null ? `${sign && v >= 0 ? '+' : ''}${v.toFixed(2)}%` : '—';
+        conChecks.innerHTML = [
+          conRow('主', '防禦組領先（QUAL/USMV/PROF）', defLeading ? '成立' : '未成立', defLeading, true),
+          conRow('或', 'HY 利差 ≥ 4.20%', fmtPct(hyVal, false), hyLevelHit),
+          conRow('或', 'ΔHY 20日 ≥ +0.50%', fmtPct(hyDeltaVal, true), hyDeltaHit),
+          conRow('或', 'INDPRO 年增 < 0%', fmtPct(ipVal, true), ipHit),
+          conRow('或', '10Y-2Y 利差 < 0%', fmtPct(t10Val, true), t10Hit)
+        ].join('');
       }
 
       const stanceMap = {
