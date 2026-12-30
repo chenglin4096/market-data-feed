@@ -770,16 +770,31 @@ async function fetchYahooAdjHistory(symbol) {
   return rows;
 }
 
+export function formatDateInTimeZone(ms, timeZone = 'UTC') {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(new Date(ms));
+  } catch {
+    return new Date(ms).toISOString().slice(0, 10);
+  }
+}
+
 export function extractQuoteFromYahooChart(json, meta) {
   const res0 = json?.chart?.result?.[0];
   const ts = res0?.timestamp;
   const closes = res0?.indicators?.quote?.[0]?.close;
   if (!Array.isArray(ts) || !Array.isArray(closes)) return null;
+  const tz = res0?.meta?.exchangeTimezoneName
+    || (meta?.market === 'US' ? 'America/New_York' : (meta?.market === 'TW' ? 'Asia/Taipei' : 'UTC'));
   const pts = [];
   for (let i = 0; i < ts.length; i++) {
     const px = Number(closes[i]);
     if (Number.isFinite(px) && px > 0) {
-      pts.push({ date: new Date(ts[i] * 1000).toISOString().slice(0, 10), close: px });
+      pts.push({ date: formatDateInTimeZone(ts[i] * 1000, tz), close: px });
     }
   }
   if (pts.length === 0) return null;
@@ -790,7 +805,7 @@ export function extractQuoteFromYahooChart(json, meta) {
   const last = daily[daily.length - 1];
   const regPx = Number(res0?.meta?.regularMarketPrice);
   const regTs = Number(res0?.meta?.regularMarketTime);
-  const regDate = Number.isFinite(regTs) && regTs > 0 ? new Date(regTs * 1000).toISOString().slice(0, 10) : last.date;
+  const regDate = Number.isFinite(regTs) && regTs > 0 ? formatDateInTimeZone(regTs * 1000, tz) : last.date;
   const price = Number.isFinite(regPx) && regPx > 0 ? regPx : last.close;
   const prevClose = regDate > last.date
     ? last.close

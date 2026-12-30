@@ -301,6 +301,30 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
   for (const bad of ['shares', 'avgCost', 'costTwd', 'mktTwd', 'pnlTwd']) {
     assert.equal(bad in q, false, `公開報價禁止出現欄位：${bad}`);
   }
+
+  // 台美時差驗證：UTC 2027-01-01 01:00 = 美東 2026-12-31 20:00 / 台灣 2027-01-01 09:00
+  const crossYearTs = Math.floor(Date.parse('2027-01-01T01:00:00Z') / 1000);
+  const prevUsTs = Math.floor(Date.parse('2026-12-30T21:00:00Z') / 1000);
+  const usChart = {
+    chart: {
+      result: [{
+        meta: { regularMarketPrice: 102, regularMarketTime: crossYearTs, exchangeTimezoneName: 'America/New_York' },
+        timestamp: [prevUsTs, crossYearTs],
+        indicators: { quote: [{ close: [100, 102] }] }
+      }]
+    }
+  };
+  const twChart = {
+    chart: {
+      result: [{
+        meta: { regularMarketPrice: 52, regularMarketTime: crossYearTs, exchangeTimezoneName: 'Asia/Taipei' },
+        timestamp: [Math.floor(Date.parse('2026-12-31T05:30:00Z') / 1000), crossYearTs],
+        indicators: { quote: [{ close: [50, 52] }] }
+      }]
+    }
+  };
+  assert.equal(extractQuoteFromYahooChart(usChart, { symbol: 'VOO', name: 'VOO', market: 'US', currency: 'USD' }).date, '2026-12-31');
+  assert.equal(extractQuoteFromYahooChart(twChart, { symbol: '00631L', name: '00631L', market: 'TW', currency: 'TWD' }).date, '2027-01-01');
 }
 
 // 12. V4 平滑複合因子主軸（0.3×3M + 0.7×6M）＋ 總經濾網 ＋ 保留總經時鐘輔助
