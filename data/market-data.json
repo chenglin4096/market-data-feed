@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-30T12:28:12.680Z",
+  "generatedAt": "2026-12-30T14:20:15.562Z",
   "source": "github-actions",
   "publicDataOnly": true,
   "indicators": {
@@ -672,14 +672,14 @@
   },
   "liquidityRisk": {
     "direction": "easing-high",
-    "score": 64,
+    "score": 62,
     "level": {
       "key": "easy",
       "label": "溫和寬鬆"
     },
     "validCount": 4,
     "totalCount": 4,
-    "asOfDate": "2026-12-28",
+    "asOfDate": "2026-12-29",
     "netLiquidity": {
       "valueT": 5.856,
       "date": "2026-12-23",
@@ -905,17 +905,13 @@
       "error": null
     },
     "sofrIorb": {
-      "valueBps": 7,
-      "median5dBps": 4,
-      "sofr": 4.22,
+      "valueBps": 6,
+      "median5dBps": 6,
+      "sofr": 4.21,
       "iorb": 4.15,
-      "date": "2026-12-28",
+      "date": "2026-12-29",
       "isQuarterEnd": true,
       "history": [
-        {
-          "date": "2026-09-30",
-          "value": 0
-        },
         {
           "date": "2026-10-01",
           "value": -3
@@ -1151,6 +1147,10 @@
         {
           "date": "2026-12-28",
           "value": 7
+        },
+        {
+          "date": "2026-12-29",
+          "value": 6
         }
       ],
       "status": "ok",
@@ -1170,9 +1170,9 @@
         "key": "sofrIorb",
         "label": "SOFR − IORB 利差",
         "weight": 25,
-        "score": 55,
+        "score": 45,
         "status": "ok",
-        "date": "2026-12-28",
+        "date": "2026-12-29",
         "error": null
       },
       {
@@ -3951,8 +3951,8 @@
     }
   },
   "fxUsdTwd": {
-    "rate": 33.07,
-    "changePct": 0.03,
+    "rate": 33.08,
+    "changePct": 0.05,
     "date": "2026-12-30"
   },
   "quotes": [
