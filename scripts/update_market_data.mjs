@@ -383,6 +383,37 @@ export function computeSofrIorbSpread(sofrRaw, iorbRaw) {
 }
 
 /**
+ * 計算週更序列（如 STLFSI4）近 N 期變化量與最近幾期歷史走勢，避免誤用晴雨表月最高值
+ */
+export function computeWeeklyTrendMeta(rawObs, lookbackSteps = 4, historyLen = 26) {
+  const asc = filterValidObs(rawObs).sort((a, b) => a.date.localeCompare(b.date));
+  if (asc.length === 0) return null;
+  const latest = asc[asc.length - 1];
+  const prev = asc.length > lookbackSteps ? asc[asc.length - 1 - lookbackSteps] : null;
+  return {
+    value: Number(latest.value.toFixed(2)),
+    date: latest.date,
+    chg4w: prev ? Number((latest.value - prev.value).toFixed(2)) : null,
+    history: asc.slice(-historyLen).map(p => ({ date: p.date, value: Number(p.value.toFixed(2)) }))
+  };
+}
+
+/**
+ * 計算高收益債利差（HY）近 60 個交易日走勢與區間，供流動性卡片繪製折線圖與顯示方向
+ */
+export function computeHySpreadTrendMeta(rawObs, historyLen = 60) {
+  const asc = filterValidObs(rawObs).sort((a, b) => a.date.localeCompare(b.date));
+  if (asc.length === 0) return null;
+  const slice = asc.slice(-historyLen);
+  const vals = slice.map(p => p.value);
+  return {
+    min60d: Number(Math.min(...vals).toFixed(2)),
+    max60d: Number(Math.max(...vals).toFixed(2)),
+    history: slice.map(p => ({ date: p.date, value: Number(p.value.toFixed(2)) }))
+  };
+}
+
+/**
  * 寬鬆導向流動性綜合評分（對齊原晴雨表方向：0 = 極度緊縮／壓力大，100 = 極度寬鬆／資金充裕）
  * 缺值或防呆攔截之維度自動排除於分母，絕不自填假數字。
  */
@@ -499,6 +530,9 @@ export function evaluateLiquidityRisk({ netLiq = null, sofrIorb = null, stlfsi4 
   }
 
   const dates = components.map(c => c.date).filter(Boolean).sort();
+  const hyDeltaBps = (hySpread && Number.isFinite(Number(hySpread.value)) && Number.isFinite(Number(hySpread.prev)))
+    ? Math.round((Number(hySpread.value) - Number(hySpread.prev)) * 100)
+    : null;
   return {
     direction: 'easing-high',
     score,
@@ -508,6 +542,25 @@ export function evaluateLiquidityRisk({ netLiq = null, sofrIorb = null, stlfsi4 
     asOfDate: dates.length ? dates[dates.length - 1] : null,
     netLiquidity: netLiq && Number.isFinite(Number(netLiq.valueT)) ? { ...netLiq, status: components[0].status, error: components[0].error } : null,
     sofrIorb: sofrIorb && Number.isFinite(Number(sofrIorb.median5dBps)) ? { ...sofrIorb, status: components[1].status, error: components[1].error } : null,
+    stlfsi4: stlfsi4 && Number.isFinite(Number(stlfsi4.value)) ? {
+      value: Number(Number(stlfsi4.value).toFixed(2)),
+      date: stlfsi4.date || null,
+      chg4w: Number.isFinite(Number(stlfsi4.chg4w)) ? Number(Number(stlfsi4.chg4w).toFixed(2)) : null,
+      history: Array.isArray(stlfsi4.history) ? stlfsi4.history : [],
+      status: components[2].status,
+      error: components[2].error
+    } : null,
+    hySpread: hySpread && Number.isFinite(Number(hySpread.value)) ? {
+      value: Number(Number(hySpread.value).toFixed(2)),
+      prev: Number.isFinite(Number(hySpread.prev)) ? Number(Number(hySpread.prev).toFixed(2)) : null,
+      delta20dBps: hyDeltaBps,
+      date: hySpread.date || null,
+      min60d: Number.isFinite(Number(hySpread.min60d)) ? Number(Number(hySpread.min60d).toFixed(2)) : null,
+      max60d: Number.isFinite(Number(hySpread.max60d)) ? Number(Number(hySpread.max60d).toFixed(2)) : null,
+      history: Array.isArray(hySpread.history) ? hySpread.history : [],
+      status: components[3].status,
+      error: components[3].error
+    } : null,
     components
   };
 }
@@ -1149,7 +1202,7 @@ async function main() {
     { key: 'stlfsi4', id: 'STLFSI4', limit: 120, mode: 'max' },
     { key: 'vix',     id: 'VIXCLS',  limit: 420, mode: 'max', withMax3m: true }
   ];
-  const macroSeries = { hyObs: [], indproYoY: [], rsafsYoY: [], t10y2yObs: [] };
+  const macroSeries = { hyObs: [], indproYoY: [], rsafsYoY: [], t10y2yObs: [], stlfsi4Raw: [] };
   for (const j of fredJobs) {
     try {
       const { obs: raw, provider } = await fetchFred(j.id, fredKey, j.limit);
@@ -1169,6 +1222,7 @@ async function main() {
         const validDesc = filterValidObs(raw);
         if (validDesc.length === 0) throw new Error('無有效觀察值');
         if (j.key === 't10y2y') macroSeries.t10y2yObs = validDesc;
+        if (j.key === 'stlfsi4') macroSeries.stlfsi4Raw = raw;
         const latest = validDesc[0];
         const hist = j.mode === 'max' ? aggregateMonthlyMaxWithLatest(raw, 18) : aggregateMonthlyLatest(raw, 18);
         applyWithGuard(j.key, {
@@ -1315,11 +1369,28 @@ async function main() {
     }
     const netLiq = computeFedNetLiquiditySeries(liqRaw.walcl, liqRaw.wtregen, liqRaw.rrpontsyd);
     const sofrIorb = computeSofrIorbSpread(liqRaw.sofr, liqRaw.iorb);
+    const stWeekly = computeWeeklyTrendMeta(macroSeries.stlfsi4Raw, 4, 26);
+    const stlfsi4ForLiq = indicators.stlfsi4
+      ? {
+          ...indicators.stlfsi4,
+          chg4w: stWeekly?.chg4w ?? prev?.liquidityRisk?.stlfsi4?.chg4w ?? null,
+          history: stWeekly?.history?.length ? stWeekly.history : (prev?.liquidityRisk?.stlfsi4?.history || [])
+        }
+      : null;
+    const hyTrend = computeHySpreadTrendMeta(macroSeries.hyObs, 60);
+    const hyForLiq = hySpread
+      ? {
+          ...hySpread,
+          min60d: hyTrend?.min60d ?? prev?.liquidityRisk?.hySpread?.min60d ?? null,
+          max60d: hyTrend?.max60d ?? prev?.liquidityRisk?.hySpread?.max60d ?? null,
+          history: hyTrend?.history?.length ? hyTrend.history : (prev?.liquidityRisk?.hySpread?.history || [])
+        }
+      : null;
     liquidityRisk = evaluateLiquidityRisk({
       netLiq,
       sofrIorb,
-      stlfsi4: indicators.stlfsi4 || null,
-      hySpread
+      stlfsi4: stlfsi4ForLiq,
+      hySpread: hyForLiq
     });
     if (liquidityRisk.validCount === 0 && prev?.liquidityRisk?.score !== undefined) {
       warnings.push('liquidityRisk: 本次無有效流動性資料，保留前次快照');

@@ -22,6 +22,8 @@ import {
   extractForwardPePoints,
   computeFedNetLiquiditySeries,
   computeSofrIorbSpread,
+  computeWeeklyTrendMeta,
+  computeHySpreadTrendMeta,
   evaluateLiquidityRisk
 } from './update_market_data.mjs';
 import {
@@ -494,6 +496,39 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
   assert.equal(partialRes.validCount, 1);
   assert.equal(partialRes.score, 75);
   assert.equal(partialRes.components[0].status, 'blocked');
+  assert.equal(partialRes.stlfsi4.chg4w, null);
+  assert.deepEqual(partialRes.stlfsi4.history, []);
+
+  // STLFSI4 週更 4W 變化與 HY 60 日區間（不可誤用月最高值）
+  const stWeeklyRaw = makeWeekly('2026-11-06', 7, i => -0.5 + i * 0.1);
+  const stMeta = computeWeeklyTrendMeta(stWeeklyRaw, 4, 26);
+  assert.equal(stMeta.value, 0.1);
+  assert.equal(stMeta.chg4w, 0.4); // 0.1 - (-0.3)
+  assert.equal(stMeta.history.length, 7);
+
+  const hyRaw = [
+    { date: '2026-12-21', value: '3.70' },
+    { date: '2026-12-22', value: '3.55' },
+    { date: '2026-12-23', value: '3.62' },
+    { date: '2026-12-28', value: '3.54' }
+  ];
+  const hyMeta = computeHySpreadTrendMeta(hyRaw, 60);
+  assert.equal(hyMeta.min60d, 3.54);
+  assert.equal(hyMeta.max60d, 3.7);
+  assert.equal(hyMeta.history.length, 4);
+
+  const richRes = evaluateLiquidityRisk({
+    netLiq: { valueT: 5.856, chg4wPct: 0.46, chg13wPct: 1.49, date: '2026-12-23', walclT: 6.72, tgaT: 0.85, rrpB: 14.0 },
+    sofrIorb: { valueBps: 6.0, median5dBps: 6.0, date: '2026-12-29', isQuarterEnd: true },
+    stlfsi4: { ...stMeta, status: 'ok' },
+    hySpread: { value: 3.54, prev: 3.70, date: '2026-12-28', status: 'ok', ...hyMeta },
+    refDate: ref
+  });
+  assert.equal(richRes.stlfsi4.chg4w, 0.4);
+  assert.equal(richRes.stlfsi4.history.length, 7);
+  assert.equal(richRes.hySpread.delta20dBps, -16);
+  assert.equal(richRes.hySpread.min60d, 3.54);
+  assert.equal(richRes.hySpread.max60d, 3.7);
 }
 
 console.log('ALL_MARKET_DATA_TESTS_PASSED');

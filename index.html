@@ -385,16 +385,127 @@
       renderMobileLiquidity();
     }
 
-    function buildMobLiqSparkSvg(history) {
-      if (!Array.isArray(history) || history.length < 3) return '';
+    function buildMobLiqSparkSvg(history, invertColor = false, placeholder = '待更新走勢', key = '') {
+      if (!Array.isArray(history) || history.length < 3) {
+        return `<div class="h-8 flex items-center text-[9.5px] text-slate-300 font-mono">${placeholder}</div>`;
+      }
       const vals = history.map(p => Number(p.value)).filter(Number.isFinite);
-      if (vals.length < 3) return '';
-      const w = 180, h = 34, pad = 3;
+      if (vals.length < 3) {
+        return `<div class="h-8 flex items-center text-[9.5px] text-slate-300 font-mono">${placeholder}</div>`;
+      }
+      const w = 180, h = 32, pad = 3.5;
       const min = Math.min(...vals), max = Math.max(...vals);
       const span = (max - min) || 0.01;
-      const pts = vals.map((v, i) => `${(pad + (i / (vals.length - 1)) * (w - pad * 2)).toFixed(1)},${(h - pad - ((v - min) / span) * (h - pad * 2)).toFixed(1)}`).join(' ');
-      const stroke = vals[vals.length - 1] >= vals[0] ? '#059669' : '#e11d48';
-      return `<svg viewBox="0 0 ${w} ${h}" class="w-full h-8 overflow-visible"><polyline fill="none" stroke="${stroke}" stroke-width="2" stroke-linejoin="round" points="${pts}"/></svg>`;
+      const coords = vals.map((v, i) => [
+        pad + (i / (vals.length - 1)) * (w - pad * 2),
+        h - pad - ((v - min) / span) * (h - pad * 2)
+      ]);
+      const pts = coords.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+      const [lx, ly] = coords[coords.length - 1];
+      const diff = vals[vals.length - 1] - vals[0];
+      const isGood = invertColor ? diff <= 0 : diff >= 0;
+      const stroke = isGood ? '#059669' : '#e11d48';
+      const svg = `<svg viewBox="0 0 ${w} ${h}" class="w-full h-8 overflow-visible">
+        <polyline fill="none" stroke="${stroke}" stroke-width="2" stroke-linejoin="round" points="${pts}"/>
+        <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="2.6" fill="${stroke}"/>
+      </svg>`;
+      if (!key) return svg;
+      return `<button type="button" onclick="openMobLiqChart('${key}')" class="w-full block rounded-lg px-0.5 py-0.5 active:bg-white transition cursor-pointer" aria-label="放大趨勢圖">${svg}</button>`;
+    }
+
+    function buildMobLiqModalSvg(history, unit = '', invertColor = false, zeroLine = false) {
+      const ptsData = (Array.isArray(history) ? history : [])
+        .map(p => ({ date: String(p?.date || ''), val: Number(p?.value) }))
+        .filter(p => p.date && Number.isFinite(p.val));
+      if (ptsData.length < 2) {
+        return `<div class="py-10 text-center text-xs text-slate-400">資料點不足，無法繪製趨勢圖</div>`;
+      }
+      const fmtVal = (v) => {
+        if (unit === '兆美元') return v.toFixed(3);
+        if (unit === 'bps') return `${v >= 0 ? '+' : ''}${v.toFixed(1)}`;
+        if (unit === 'σ') return `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
+        return v.toFixed(2);
+      };
+      const w = 520, h = 250, pL = 56, pR = 20, pT = 26, pB = 42;
+      const vals = ptsData.map(p => p.val);
+      let minV = Math.min(...vals), maxV = Math.max(...vals);
+      if (zeroLine) { minV = Math.min(minV, 0); maxV = Math.max(maxV, 0); }
+      const pad = (maxV - minV) * 0.2 || (Math.abs(maxV) * 0.1) || 1;
+      minV -= pad; maxV += pad;
+      const plotW = w - pL - pR, plotH = h - pT - pB;
+      const xP = i => pL + (i / (ptsData.length - 1)) * plotW;
+      const yP = v => pT + (1 - (v - minV) / (maxV - minV)) * plotH;
+      const diff = vals[vals.length - 1] - vals[0];
+      const isGood = invertColor ? diff <= 0 : diff >= 0;
+      const stroke = isGood ? '#059669' : '#e11d48';
+      const fill = isGood ? 'rgba(5,150,105,0.10)' : 'rgba(225,29,72,0.10)';
+
+      const grid = [0, 0.25, 0.5, 0.75, 1].map(k => {
+        const v = minV + (maxV - minV) * k, y = yP(v);
+        return `<line x1="${pL}" y1="${y.toFixed(1)}" x2="${w - pR}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="3 3"/>
+          <text x="${pL - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="#64748b">${fmtVal(v)}</text>`;
+      }).join('');
+      const zeroSvg = (zeroLine && minV < 0 && maxV > 0)
+        ? `<line x1="${pL}" y1="${yP(0).toFixed(1)}" x2="${w - pR}" y2="${yP(0).toFixed(1)}" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="5 4"/>
+           <text x="${w - pR - 2}" y="${(yP(0) - 4).toFixed(1)}" text-anchor="end" font-size="10" font-weight="600" fill="#64748b">0 ${unit}</text>`
+        : '';
+
+      const linePts = ptsData.map((p, i) => `${xP(i).toFixed(1)},${yP(p.val).toFixed(1)}`).join(' ');
+      const areaPts = `${pL},${pT + plotH} ${linePts} ${xP(ptsData.length - 1).toFixed(1)},${pT + plotH}`;
+      const multiYear = ptsData[0].date.slice(0, 4) !== ptsData[ptsData.length - 1].date.slice(0, 4);
+      const fmtDate = d => multiYear ? d.slice(2).replace(/-/g, '/') : d.slice(5).replace('-', '/');
+      const tickCount = Math.min(5, ptsData.length);
+      const tickIdxs = [...new Set(Array.from({ length: tickCount }, (_, i) => Math.round((i / (tickCount - 1)) * (ptsData.length - 1))))];
+      const xTicks = tickIdxs.map(i => {
+        const x = xP(i);
+        return `<line x1="${x.toFixed(1)}" y1="${pT + plotH}" x2="${x.toFixed(1)}" y2="${pT + plotH + 4}" stroke="#cbd5e1"/>
+          <text x="${x.toFixed(1)}" y="${pT + plotH + 18}" text-anchor="${i === 0 ? 'start' : i === ptsData.length - 1 ? 'end' : 'middle'}" font-size="11" fill="#64748b">${fmtDate(ptsData[i].date)}</text>`;
+      }).join('');
+      let minIdx = 0, maxIdx = 0;
+      vals.forEach((v, i) => { if (v < vals[minIdx]) minIdx = i; if (v > vals[maxIdx]) maxIdx = i; });
+      const lastIdx = ptsData.length - 1;
+      const mark = (i, lbl, above, color) => {
+        const x = xP(i), y = yP(ptsData[i].val);
+        const anchor = i === 0 ? 'start' : (i === lastIdx ? 'end' : 'middle');
+        const ly = above ? Math.max(pT - 8, y - 9) : Math.min(pT + plotH + 8, y + 16);
+        return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${i === lastIdx ? 4.5 : 3.2}" fill="${color}" stroke="#fff" stroke-width="1.4"/>
+          <text x="${x.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" font-size="10.5" font-weight="700" fill="${color}" paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round">${lbl}</text>`;
+      };
+      return `<svg viewBox="0 0 ${w} ${h}" class="w-full">
+        ${grid}${xTicks}
+        <line x1="${pL}" y1="${pT + plotH}" x2="${w - pR}" y2="${pT + plotH}" stroke="#cbd5e1"/>
+        ${zeroSvg}
+        <polygon points="${areaPts}" fill="${fill}"/>
+        <polyline points="${linePts}" fill="none" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>
+        ${mark(maxIdx, `高 ${fmtVal(vals[maxIdx])}`, true, invertColor ? '#e11d48' : '#059669')}
+        ${minIdx !== maxIdx ? mark(minIdx, `低 ${fmtVal(vals[minIdx])}`, false, invertColor ? '#059669' : '#e11d48') : ''}
+        ${mark(lastIdx, `${fmtVal(vals[lastIdx])}`, lastIdx !== minIdx && vals[lastIdx] >= vals[Math.max(0, lastIdx - 1)], stroke)}
+      </svg>`;
+    }
+
+    function openMobLiqChart(key) {
+      const lr = state.data?.liquidityRisk || null;
+      const modal = document.getElementById('liq-chart-modal');
+      if (!lr || !modal) return;
+      const metaMap = {
+        netLiquidity: { title: 'Fed 淨流動性（WALCL−TGA−RRP）', unit: '兆美元', invert: false, zeroLine: false, history: lr.netLiquidity?.history || [], note: '上升（綠）＝放水擴張；下降（紅）＝抽水緊縮。' },
+        sofrIorb: { title: 'SOFR − IORB 短端融資利差', sub: '擔保隔夜融資利率 − 銀行準備金利率', unit: 'bps', invert: true, zeroLine: true, history: lr.sofrIorb?.history || [], note: '虛線 0 bps：高於 0 表示短端融資成本超過準備金利率（偏緊）。' },
+        stlfsi4: { title: 'STLFSI4 金融壓力指數', sub: '聖路易聯儲金融壓力指數（週更）', unit: 'σ', invert: true, zeroLine: true, history: lr.stlfsi4?.history || [], note: '虛線 0 σ：高於 0 代表跨市場金融壓力高於長期均值。' },
+        hySpread: { title: 'HY 高收益債信用利差', sub: '選擇權調整利差（BAMLH0A0HYM2）', unit: '%', invert: true, zeroLine: false, history: lr.hySpread?.history || [], note: '上升（紅）代表信用利差走闊、融資條件轉緊。' }
+      };
+      const cfg = metaMap[key];
+      if (!cfg) return;
+      const pts = (Array.isArray(cfg.history) ? cfg.history : []).filter(p => p?.date && Number.isFinite(Number(p.value)));
+      document.getElementById('liq-modal-title').textContent = cfg.title;
+      document.getElementById('liq-modal-sub').textContent = (cfg.sub ? `${cfg.sub} ｜ ` : '') + (pts.length >= 2 ? `${pts[0].date} ～ ${pts[pts.length - 1].date}（${pts.length} 筆）` : '暫無足夠歷史資料');
+      document.getElementById('liq-modal-svg').innerHTML = buildMobLiqModalSvg(pts, cfg.unit, cfg.invert, cfg.zeroLine);
+      document.getElementById('liq-modal-note').textContent = `${cfg.note}｜單位：${cfg.unit}`;
+      modal.classList.remove('hidden');
+    }
+
+    function closeMobLiqChart() {
+      const modal = document.getElementById('liq-chart-modal');
+      if (modal) modal.classList.add('hidden');
     }
 
     function renderMobileLiquidity() {
@@ -408,10 +519,20 @@
       }
       const score = toNum(lr.score);
       const lvlLabel = lr.level?.label || '資料不足';
-      const weakAlerts = (Array.isArray(lr.components) ? lr.components : []).filter(c => {
+      const comps = Array.isArray(lr.components) ? lr.components : [];
+      const redAlerts = comps.filter(c => {
         const s = toNum(c.score);
         return s !== null && s <= 25;
       });
+      const watchAlerts = comps.filter(c => {
+        const s = toNum(c.score);
+        return s !== null && s > 25 && s <= 40;
+      });
+
+      el.classList.remove('border-rose-300', 'ring-1', 'ring-rose-200', 'border-amber-300');
+      if (redAlerts.length > 0) el.classList.add('border-rose-300', 'ring-1', 'ring-rose-200');
+      else if (watchAlerts.length > 0) el.classList.add('border-amber-300');
+
       const pillCls = score === null
         ? 'bg-slate-100 text-slate-600 border-slate-200'
         : score <= 20 ? 'bg-rose-50 text-rose-700 border-rose-200'
@@ -419,59 +540,123 @@
         : score <= 60 ? 'bg-amber-50 text-amber-800 border-amber-200'
         : score <= 80 ? 'bg-teal-50 text-teal-700 border-teal-200'
         : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      const alertDotHtml = redAlerts.length > 0
+        ? `<span class="inline-block w-1.5 h-1.5 rounded-full bg-rose-500 mr-1" title="短板警報：${redAlerts.map(w => `${w.label} ${w.score}分`).join('、')}"></span>`
+        : watchAlerts.length > 0
+        ? `<span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-500 mr-1" title="短板觀察：${watchAlerts.map(w => `${w.label} ${w.score}分`).join('、')}"></span>`
+        : '';
       const barCol = s => s === null ? '#94a3b8' : s <= 20 ? '#e11d48' : s <= 40 ? '#f97316' : s <= 60 ? '#eab308' : s <= 80 ? '#14b8a6' : '#059669';
 
-      const compMap = Object.fromEntries((Array.isArray(lr.components) ? lr.components : []).map(c => [c.key, c]));
+      const compMap = Object.fromEntries(comps.map(c => [c.key, c]));
       const nl = lr.netLiquidity || null;
       const si = lr.sofrIorb || null;
-      const stVal = toNum(state.data?.indicators?.stlfsi4?.value);
-      const hyVal = toNum(state.data?.cycleRotation?.hySpread?.value);
-      const hyPrev = toNum(state.data?.cycleRotation?.hySpread?.prev);
-      const hyDelta = (hyVal !== null && hyPrev !== null) ? +(hyVal - hyPrev).toFixed(2) : null;
+      const stLiq = lr.stlfsi4 || null;
+      const stVal = toNum(stLiq?.value) ?? toNum(state.data?.indicators?.stlfsi4?.value);
+      const stChg4w = toNum(stLiq?.chg4w);
+      const hyLiq = lr.hySpread || null;
+      const hyVal = toNum(hyLiq?.value) ?? toNum(state.data?.cycleRotation?.hySpread?.value);
+      const hyPrev = toNum(hyLiq?.prev) ?? toNum(state.data?.cycleRotation?.hySpread?.prev);
+      const hyDeltaBps = toNum(hyLiq?.delta20dBps) ?? ((hyVal !== null && hyPrev !== null) ? Math.round((hyVal - hyPrev) * 100) : null);
 
-      const miniCard = (label, w, comp, valHtml, extraHtml = '') => {
+      const fmtAlertName = (w) => `${w.label} ${w.score}分${(w.key === 'sofrIorb' && si?.isQuarterEnd) ? '（季末）' : ''}`;
+      const validDates = comps.map(c => c.date).filter(Boolean).sort();
+      const shortMd = d => (d && d.length >= 10) ? `${d.slice(5, 7)}/${d.slice(8, 10)}` : d;
+      const lagDays = validDates.length >= 2
+        ? Math.round((Date.parse(`${validDates[validDates.length - 1]}T00:00:00Z`) - Date.parse(`${validDates[0]}T00:00:00Z`)) / 86400000)
+        : 0;
+      const lagTxt = validDates.length >= 2
+        ? `日期 ${shortMd(validDates[0])}–${shortMd(validDates[validDates.length - 1])}${lagDays > 0 ? `（差${lagDays}天）` : ''}`
+        : (validDates.length === 1 ? `日期 ${validDates[0]}` : '');
+
+      const miniCard = (label, w, comp, valHtml, extraHtml = '', subTitle = '') => {
         const sc = comp ? toNum(comp.score) : null;
-        return `<div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-          <div class="flex items-center justify-between gap-1 text-[11px]">
-            <span class="font-bold text-slate-700 truncate">${label}</span>
-            <span class="font-mono font-bold text-slate-900 shrink-0">${sc !== null ? `${sc}分` : '—'}</span>
+        const staleChip = comp?.status === 'stale'
+          ? '<span class="px-1 py-0.5 rounded bg-amber-100 text-amber-800 font-sans text-[9px] font-bold ml-1">逾期</span>'
+          : '';
+        return `<div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col h-full gap-1">
+          <div>
+            <div class="flex items-center justify-between gap-1 text-[11px]">
+              <span class="font-bold text-slate-700 truncate">${label}</span>
+              <span class="font-mono font-bold text-slate-900 shrink-0">${sc !== null ? `${sc}分` : '—'}</span>
+            </div>
+            ${subTitle ? `<div class="text-[9.5px] text-slate-400 leading-tight truncate">${subTitle}</div>` : ''}
           </div>
           <div class="font-mono font-extrabold text-sm text-slate-900 leading-tight">${valHtml}</div>
-          ${extraHtml}
-          <div class="h-1.5 rounded-full bg-slate-200 overflow-hidden"><div class="h-full rounded-full" style="width:${sc !== null ? sc : 0}%;background:${barCol(sc)}"></div></div>
-          <div class="text-[10px] text-slate-400 font-mono">權重 ${w}% · ${comp?.date || '—'}</div>
+          <div class="space-y-1 flex-1 flex flex-col justify-end">${extraHtml}</div>
+          <div class="mt-auto pt-1 space-y-1">
+            <div class="h-1.5 rounded-full bg-slate-200 overflow-hidden"><div class="h-full rounded-full" style="width:${sc !== null ? sc : 0}%;background:${barCol(sc)}"></div></div>
+            <div class="text-[10px] text-slate-400 font-mono flex items-center justify-between gap-1">
+              <span class="truncate">權重 ${w}% · ${comp?.date || '—'}</span>${staleChip}
+            </div>
+          </div>
         </div>`;
       };
 
+      const nl4w = toNum(nl?.chg4wPct);
+      const nl13w = toNum(nl?.chg13wPct);
+      const nlTga = toNum(nl?.tgaT);
+      const nlRrp = toNum(nl?.rrpB);
+      const nlStruct = (nlTga !== null || nlRrp !== null)
+        ? `<div class="text-[9.5px] font-mono text-slate-400 leading-tight">TGA ${nlTga !== null ? `${nlTga.toFixed(2)}T` : '—'} · RRP ${nlRrp !== null ? `${nlRrp.toFixed(1)}B` : '—'}</div>`
+        : '';
       const nlVal = (nl && toNum(nl.valueT) !== null) ? `${toNum(nl.valueT).toFixed(3)}<span class="text-[10.5px] font-normal text-slate-500 ml-0.5">兆美元</span>` : '—';
       const nlExtra = (nl && toNum(nl.valueT) !== null)
-        ? `<div class="text-[10px] font-mono text-slate-500">4W ${toNum(nl.chg4wPct) >= 0 ? '+' : ''}${toNum(nl.chg4wPct) ?? '—'}% · 13W ${toNum(nl.chg13wPct) >= 0 ? '+' : ''}${toNum(nl.chg13wPct) ?? '—'}%</div>${buildMobLiqSparkSvg(nl.history)}`
-        : '';
+        ? `<div class="text-[10px] font-mono leading-snug space-y-0.5">
+            <div class="${(nl4w ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-600'}">4W ${nl4w !== null ? `${nl4w >= 0 ? '+' : ''}${nl4w.toFixed(2)}%` : '—'}</div>
+            <div class="${(nl13w ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-600'}">13W ${nl13w !== null ? `${nl13w >= 0 ? '+' : ''}${nl13w.toFixed(2)}%` : '—'}</div>
+          </div>
+          ${nlStruct}
+          ${buildMobLiqSparkSvg(nl.history, false, '待更新週線', 'netLiquidity')}`
+        : buildMobLiqSparkSvg(null, false, '待更新週線');
+
       const siVal = (si && toNum(si.valueBps) !== null) ? `${toNum(si.valueBps) >= 0 ? '+' : ''}${toNum(si.valueBps).toFixed(1)}<span class="text-[10.5px] font-normal text-slate-500 ml-0.5">bps</span>` : '—';
       const siExtra = (si && toNum(si.valueBps) !== null)
-        ? `<div class="text-[10px] font-mono text-slate-500 flex flex-wrap items-center gap-1"><span>中位 ${toNum(si.median5dBps) >= 0 ? '+' : ''}${toNum(si.median5dBps)}</span>${si.isQuarterEnd ? '<span class="px-1 py-0.5 rounded bg-amber-100 text-amber-800 font-sans text-[9px] font-bold">季末</span>' : ''}</div>`
-        : '';
+        ? `<div class="text-[10px] font-mono text-slate-500 flex flex-wrap items-center gap-1">
+            <span>5日中位 ${toNum(si.median5dBps) >= 0 ? '+' : ''}${toNum(si.median5dBps)}</span>
+            ${si.isQuarterEnd ? '<span class="px-1 py-0.5 rounded bg-amber-100 text-amber-800 font-sans text-[9px] font-bold">季末</span>' : ''}
+          </div>
+          ${buildMobLiqSparkSvg(si.history, true, '待更新日線', 'sofrIorb')}`
+        : buildMobLiqSparkSvg(null, true, '待更新日線');
+
       const stTxt = stVal !== null ? `${stVal >= 0 ? '+' : ''}${stVal.toFixed(2)}<span class="text-[10.5px] font-normal text-slate-500 ml-0.5">σ</span>` : '—';
+      const stChgCls = stChg4w === null ? 'text-slate-400' : stChg4w > 0.15 ? 'text-rose-600' : stChg4w > 0 ? 'text-amber-600' : 'text-emerald-700';
+      const stExtra = `<div class="text-[10px] font-mono ${stChgCls}">4W ${stChg4w !== null ? `${stChg4w >= 0 ? '+' : ''}${stChg4w.toFixed(2)} σ` : '—'}</div>
+        ${buildMobLiqSparkSvg(stLiq?.history, true, '待更新週線', 'stlfsi4')}`;
+
       const hyTxt = hyVal !== null ? `${hyVal.toFixed(2)}<span class="text-[10.5px] font-normal text-slate-500 ml-0.5">%</span>` : '—';
-      const hyExtra = hyDelta !== null ? `<div class="text-[10px] font-mono ${hyDelta > 0.2 ? 'text-rose-600' : 'text-emerald-700'}">Δ20D ${hyDelta >= 0 ? '+' : ''}${hyDelta.toFixed(2)}%</div>` : '';
+      const hyCls = hyDeltaBps === null ? 'text-slate-400' : hyDeltaBps > 20 ? 'text-rose-600' : hyDeltaBps > 0 ? 'text-amber-600' : 'text-emerald-700';
+      const hyMin = toNum(hyLiq?.min60d), hyMax = toNum(hyLiq?.max60d);
+      const hyRange = (hyMin !== null && hyMax !== null) ? `<div class="text-[9.5px] font-mono text-slate-400 leading-tight">60日 ${hyMin.toFixed(2)}–${hyMax.toFixed(2)}%</div>` : '';
+      const hyExtra = `<div class="text-[10px] font-mono ${hyCls}">Δ20D ${hyDeltaBps !== null ? `${hyDeltaBps >= 0 ? '+' : ''}${hyDeltaBps} bps` : '—'}</div>
+        ${hyRange}
+        ${buildMobLiqSparkSvg(hyLiq?.history, true, '待更新日線', 'hySpread')}`;
+
+      const alertBannerHtml = redAlerts.length > 0
+        ? `<div class="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] leading-snug">⚠️ <strong>短板警報（≤25分）：</strong>${redAlerts.map(fmtAlertName).join('、')}${watchAlerts.length > 0 ? `｜<strong>觀察：</strong>${watchAlerts.map(fmtAlertName).join('、')}` : ''}</div>`
+        : watchAlerts.length > 0
+        ? `<div class="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] leading-snug">🟡 <strong>短板觀察（≤40分）：</strong>${watchAlerts.map(fmtAlertName).join('、')}</div>`
+        : '';
 
       el.innerHTML = `
         <div class="flex items-center justify-between gap-2">
           <span class="text-sm font-extrabold text-slate-900">💧 資金流動性寬鬆度</span>
-          <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${pillCls}">${score !== null ? `${lvlLabel} · ${score}分` : '資料不足'}</span>
+          <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold border inline-flex items-center shrink-0 ${pillCls}">${alertDotHtml}${score !== null ? `${lvlLabel} · ${score}分` : '資料不足'}</span>
         </div>
-        <div class="text-[11px] text-slate-500">獨立評估｜<strong>0 極度緊縮 → 100 極度寬鬆</strong></div>
+        <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] text-slate-500">
+          <span>獨立評估｜<strong>0 緊縮 → 100 寬鬆</strong>｜點曲線看大圖</span>
+          ${lagTxt ? `<span class="font-mono text-[10px] text-slate-400">${lagTxt}</span>` : ''}
+        </div>
         <div class="space-y-1">
           <div class="relative h-2.5 rounded-full" style="background:linear-gradient(90deg,#e11d48 0%,#f97316 25%,#eab308 50%,#14b8a6 75%,#059669 100%)">
             ${score !== null ? `<div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-slate-900 border-2 border-white shadow" style="left:${score}%"></div>` : ''}
           </div>
           <div class="flex justify-between text-[9.5px] text-slate-400"><span>0 緊縮</span><span>50 中性</span><span>100 寬鬆</span></div>
         </div>
-        ${weakAlerts.length > 0 ? `<div class="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px]">⚠️ <strong>短板警報：</strong>${weakAlerts.map(w => `${w.label} ${w.score}分`).join('、')}</div>` : ''}
+        ${alertBannerHtml}
         <div class="grid grid-cols-2 gap-2">
           ${miniCard('Fed 淨流動性', 40, compMap.netLiquidity, nlVal, nlExtra)}
-          ${miniCard('SOFR−IORB', 25, compMap.sofrIorb, siVal, siExtra)}
-          ${miniCard('STLFSI4 壓力', 20, compMap.stlfsi4, stTxt)}
+          ${miniCard('SOFR−IORB', 25, compMap.sofrIorb, siVal, siExtra, '擔保隔夜−準備金利率')}
+          ${miniCard('STLFSI4 壓力', 20, compMap.stlfsi4, stTxt, stExtra)}
           ${miniCard('HY 信用利差', 15, compMap.hySpread, hyTxt, hyExtra)}
         </div>
       `;
@@ -1162,5 +1347,20 @@
 
     loadMarketData(true);
   </script>
+
+  <!-- Liquidity Trend Modal -->
+  <div id="liq-chart-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3" onclick="if(event.target===this) closeMobLiqChart()">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg p-4 space-y-2.5">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <h3 id="liq-modal-title" class="text-sm font-extrabold text-slate-900">趨勢圖</h3>
+          <p id="liq-modal-sub" class="text-[11px] text-slate-500 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="closeMobLiqChart()" class="px-2.5 py-1 rounded-lg border border-slate-300 text-xs font-bold text-slate-600 active:bg-slate-100 shrink-0">關閉</button>
+      </div>
+      <div id="liq-modal-svg" class="w-full overflow-x-auto"></div>
+      <div id="liq-modal-note" class="text-[10.5px] text-slate-500 pt-2 border-t border-slate-100 leading-relaxed"></div>
+    </div>
+  </div>
 </body>
 </html>
