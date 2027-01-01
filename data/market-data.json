@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-31T14:33:14.364Z",
+  "generatedAt": "2027-01-01T02:48:30.765Z",
   "source": "github-actions",
   "publicDataOnly": true,
   "indicators": {
@@ -338,7 +338,7 @@
     },
     "t10y2y": {
       "value": 0.23,
-      "date": "2026-12-30",
+      "date": "2026-12-31",
       "unit": "%",
       "freq": "daily",
       "provider": "FRED:T10Y2Y",
@@ -503,8 +503,8 @@
       "error": null
     },
     "vix": {
-      "value": 15.55,
-      "date": "2026-12-29",
+      "value": 16.82,
+      "date": "2026-12-30",
       "unit": "",
       "freq": "daily",
       "provider": "FRED:VIXCLS",
@@ -581,7 +581,7 @@
         },
         {
           "date": "2026-12",
-          "value": 15.55
+          "value": 16.82
         }
       ],
       "error": null
@@ -681,21 +681,17 @@
     "totalCount": 4,
     "asOfDate": "2026-12-30",
     "netLiquidity": {
-      "valueT": 5.856,
-      "date": "2026-12-23",
-      "walclT": 6.758,
-      "tgaT": 0.9,
-      "rrpB": 1.415,
-      "chg4wPct": 0.46,
-      "chg13wPct": 1.49,
-      "pct52w": 71,
+      "valueT": 5.851,
+      "date": "2026-12-30",
+      "walclT": 6.751,
+      "tgaT": 0.899,
+      "rrpB": 0.6,
+      "chg4wPct": 1.32,
+      "chg13wPct": 1.17,
+      "pct52w": 69,
       "min52wT": 5.663,
       "max52wT": 5.987,
       "history": [
-        {
-          "date": "2025-12-31",
-          "value": 5.697
-        },
         {
           "date": "2026-01-07",
           "value": 5.773
@@ -899,6 +895,10 @@
         {
           "date": "2026-12-23",
           "value": 5.856
+        },
+        {
+          "date": "2026-12-30",
+          "value": 5.851
         }
       ],
       "status": "ok",
@@ -1270,17 +1270,13 @@
       "error": null
     },
     "hySpread": {
-      "value": 3.51,
-      "prev": 3.6,
-      "delta20dBps": -9,
-      "date": "2026-12-29",
-      "min60d": 3.03,
+      "value": 3.56,
+      "prev": 3.51,
+      "delta20dBps": 5,
+      "date": "2026-12-30",
+      "min60d": 3.09,
       "max60d": 3.91,
       "history": [
-        {
-          "date": "2026-10-06",
-          "value": 3.03
-        },
         {
           "date": "2026-10-07",
           "value": 3.09
@@ -1516,6 +1512,10 @@
         {
           "date": "2026-12-29",
           "value": 3.51
+        },
+        {
+          "date": "2026-12-30",
+          "value": 3.56
         }
       ],
       "status": "ok",
@@ -1526,9 +1526,9 @@
         "key": "netLiquidity",
         "label": "Fed 淨流動性",
         "weight": 40,
-        "score": 61,
+        "score": 62,
         "status": "ok",
-        "date": "2026-12-23",
+        "date": "2026-12-30",
         "error": null
       },
       {
@@ -1553,17 +1553,17 @@
         "key": "hySpread",
         "label": "高收益債利差 (HY)",
         "weight": 15,
-        "score": 75,
+        "score": 72,
         "status": "ok",
-        "date": "2026-12-29",
+        "date": "2026-12-30",
         "error": null
       }
     ]
   },
   "cycleRotation": {
-    "asOfDate": "2026-12-30",
-    "baseDate3m": "2026-09-30",
-    "baseDate6m": "2026-06-30",
+    "asOfDate": "2026-12-31",
+    "baseDate3m": "2026-10-01",
+    "baseDate6m": "2026-07-01",
     "priceBasis": "adjclose",
     "etfs": [
       {
@@ -1572,8 +1572,8 @@
         "zh": "價值因子",
         "phase": "Recovery",
         "composition": "30% MGV + 70% IVE",
-        "ex3m": 7.28,
-        "ex6m": 5.36,
+        "ex3m": 7.39,
+        "ex6m": 5.26,
         "status": "ok"
       },
       {
@@ -1582,8 +1582,8 @@
         "zh": "規模因子",
         "phase": "Recovery",
         "composition": "30% IJR + 70% AVUV",
-        "ex3m": -0.59,
-        "ex6m": -8.69,
+        "ex3m": -1.23,
+        "ex6m": -8.3,
         "status": "ok"
       },
       {
@@ -1592,8 +1592,8 @@
         "zh": "動量因子",
         "phase": "Expansion",
         "composition": "10% XSMO + 20% XMMO + 70% SPMO",
-        "ex3m": -9.7,
-        "ex6m": -19.17,
+        "ex3m": -10.43,
+        "ex6m": -16.56,
         "status": "ok"
       },
       {
@@ -1602,8 +1602,8 @@
         "zh": "品質因子",
         "phase": "Slowdown",
         "composition": "20% JQUA + 40% QUAL + 40% SPHQ",
-        "ex3m": 3.19,
-        "ex6m": -0.63,
+        "ex3m": 2.5,
+        "ex6m": -0.22,
         "status": "ok"
       },
       {
@@ -1612,8 +1612,8 @@
         "zh": "低波動因子",
         "phase": "Slowdown",
         "composition": "30% SPLV + 70% USMV",
-        "ex3m": 10.43,
-        "ex6m": 7.42,
+        "ex3m": 10.16,
+        "ex6m": 6.92,
         "status": "ok"
       },
       {
@@ -1622,157 +1622,157 @@
         "zh": "獲利因子",
         "phase": "Contraction",
         "composition": "40% VFLO + 40% DUHP + 20% VIG",
-        "ex3m": 3.02,
-        "ex6m": 5.51,
+        "ex3m": 2.21,
+        "ex6m": 5.06,
         "status": "ok"
       }
     ],
     "ruleVersion": "v4-smooth-composite-factor",
     "hySpread": {
-      "value": 3.51,
-      "prev": 3.6,
-      "date": "2026-12-29",
+      "value": 3.56,
+      "prev": 3.51,
+      "date": "2026-12-30",
       "status": "ok",
       "error": null
     },
     "macroClock": {
-      "level": 1.235,
-      "momentum": -0.184,
+      "level": 1.219,
+      "momentum": -0.189,
       "phase": "Slowdown",
       "zh": "放緩期",
       "rsafs": 6.25,
       "indpro": 1.84,
       "t10y2y": 0.23,
-      "hy": 3.51,
+      "hy": 3.56,
       "factorLeader": "Defensive",
       "factorLeaderZh": "防禦（品質／低波／獲利領先）"
     },
     "history": [
       {
-        "date": "2025-12-30",
-        "baseDate3m": "2025-09-30",
-        "baseDate6m": "2025-06-30",
+        "date": "2025-12-31",
+        "baseDate3m": "2025-10-01",
+        "baseDate6m": "2025-07-01",
         "leaderPhase": "Recovery",
         "leaderZh": "復甦期",
-        "leaderScore": 0,
-        "macroLevel": 0.586,
-        "macroMomentum": -0.465,
+        "leaderScore": -1.24,
+        "macroLevel": 0.604,
+        "macroMomentum": -0.263,
         "macroPhase": "Slowdown",
         "macroZh": "放緩期",
         "factorLeader": "Recovery",
         "factorLeaderZh": "復甦（價值／規模領先）",
         "scores": {
-          "Recovery": 0,
-          "Expansion": -3.7,
-          "Defensive": -3.98
+          "Recovery": -1.24,
+          "Expansion": -2.96,
+          "Defensive": -4.54
         },
         "macro": {
-          "hy": 2.84,
-          "hyDelta": -0.1,
+          "hy": 2.81,
+          "hyDelta": -0.11,
           "indpro": 0.54,
           "rsafs": 2.09,
-          "t10y2y": 0.69
+          "t10y2y": 0.71
         }
       },
       {
-        "date": "2026-03-30",
-        "baseDate3m": "2025-12-30",
-        "baseDate6m": "2025-09-30",
+        "date": "2026-03-31",
+        "baseDate3m": "2025-12-31",
+        "baseDate6m": "2025-10-01",
         "leaderPhase": "Recovery",
         "leaderZh": "復甦期",
-        "leaderScore": 9.28,
-        "macroLevel": 0.489,
-        "macroMomentum": -0.097,
+        "leaderScore": 8.64,
+        "macroLevel": 0.537,
+        "macroMomentum": -0.067,
         "macroPhase": "Slowdown",
         "macroZh": "放緩期",
         "factorLeader": "Recovery",
         "factorLeaderZh": "復甦（價值／規模領先）",
         "scores": {
-          "Recovery": 9.28,
-          "Expansion": -1.26,
-          "Defensive": 3.39
+          "Recovery": 8.64,
+          "Expansion": 0.2,
+          "Defensive": 2.6
         },
         "macro": {
-          "hy": 3.46,
-          "hyDelta": 0.43,
+          "hy": 3.28,
+          "hyDelta": 0.2,
           "indpro": 0.24,
           "rsafs": 3.59,
-          "t10y2y": 0.53
+          "t10y2y": 0.51
         }
       },
       {
-        "date": "2026-06-30",
-        "baseDate3m": "2026-03-30",
-        "baseDate6m": "2025-12-30",
+        "date": "2026-07-01",
+        "baseDate3m": "2026-04-01",
+        "baseDate6m": "2025-12-31",
         "leaderPhase": "Expansion",
         "leaderZh": "擴張期",
-        "leaderScore": 22.78,
-        "macroLevel": 1.209,
-        "macroMomentum": 0.72,
+        "leaderScore": 17.54,
+        "macroLevel": 0.998,
+        "macroMomentum": 0.159,
         "macroPhase": "Expansion",
         "macroZh": "擴張期",
         "factorLeader": "Expansion",
         "factorLeaderZh": "擴張（動量領先）",
         "scores": {
-          "Recovery": 3.55,
-          "Expansion": 22.78,
-          "Defensive": -0.93
+          "Recovery": 4.14,
+          "Expansion": 17.54,
+          "Defensive": -0.28
         },
         "macro": {
-          "hy": 2.75,
-          "hyDelta": 0.04,
-          "indpro": 0.91,
-          "rsafs": 5.93,
-          "t10y2y": 0.3
+          "hy": 2.74,
+          "hyDelta": -0.01,
+          "indpro": 0.96,
+          "rsafs": 4.53,
+          "t10y2y": 0.31
         }
       },
       {
-        "date": "2026-09-30",
-        "baseDate3m": "2026-06-30",
-        "baseDate6m": "2026-03-30",
+        "date": "2026-10-01",
+        "baseDate3m": "2026-07-01",
+        "baseDate6m": "2026-04-01",
         "leaderPhase": "Expansion",
         "leaderZh": "擴張期",
-        "leaderScore": 3.64,
-        "macroLevel": 1.419,
-        "macroMomentum": 0.21,
+        "leaderScore": 3.21,
+        "macroLevel": 1.408,
+        "macroMomentum": 0.41,
         "macroPhase": "Expansion",
         "macroZh": "擴張期",
         "factorLeader": "Expansion",
         "factorLeaderZh": "擴張（動量領先）",
         "scores": {
-          "Recovery": -8.63,
-          "Expansion": 3.64,
-          "Defensive": -4.73
+          "Recovery": -6.9,
+          "Expansion": 3.21,
+          "Defensive": -3.02
         },
         "macro": {
-          "hy": 3.12,
-          "hyDelta": 0.46,
-          "indpro": 1.81,
-          "rsafs": 6.56,
-          "t10y2y": 0.41
+          "hy": 3.24,
+          "hyDelta": 0.59,
+          "indpro": 1.83,
+          "rsafs": 6.89,
+          "t10y2y": 0.46
         }
       },
       {
-        "date": "2026-12-30",
-        "baseDate3m": "2026-09-30",
-        "baseDate6m": "2026-06-30",
+        "date": "2026-12-31",
+        "baseDate3m": "2026-10-01",
+        "baseDate6m": "2026-07-01",
         "leaderPhase": "Slowdown",
         "leaderZh": "放緩期",
-        "leaderScore": 4.53,
-        "macroLevel": 1.235,
-        "macroMomentum": -0.184,
+        "leaderScore": 4.23,
+        "macroLevel": 1.219,
+        "macroMomentum": -0.189,
         "macroPhase": "Slowdown",
         "macroZh": "放緩期",
         "factorLeader": "Defensive",
         "factorLeaderZh": "防禦（品質／低波／獲利領先）",
         "scores": {
-          "Recovery": -0.16,
-          "Expansion": -16.33,
-          "Defensive": 4.53
+          "Recovery": -0.14,
+          "Expansion": -14.72,
+          "Defensive": 4.23
         },
         "macro": {
-          "hy": 3.51,
-          "hyDelta": -0.09,
+          "hy": 3.56,
+          "hyDelta": 0.05,
           "indpro": 1.84,
           "rsafs": 6.25,
           "t10y2y": 0.23
@@ -1797,19 +1797,19 @@
     "strategy": {
       "dataDate": "2026-12-31",
       "today": {
-        "close": 7307.87,
-        "ma20": 7241.59,
-        "ma50": 7378.59,
-        "ma200": 7404.99,
+        "close": 7265.61,
+        "ma20": 7239.48,
+        "ma50": 7377.74,
+        "ma200": 7404.78,
         "maxDd30": 7.19,
-        "curDd30": 1.73,
+        "curDd30": 2.3,
         "maxDd60": 11.87,
-        "curDd60": 6.57,
-        "vixClose": 17.55,
+        "curDd60": 7.11,
+        "vixClose": 17.69,
         "vixHigh15": 27.95,
-        "vixDropPct": 37.21,
+        "vixDropPct": 36.71,
         "vixCooling": false,
-        "rsi": 64.28,
+        "rsi": 61.44,
         "rsiMin60": 29.17,
         "daysSinceOs": 27
       },
@@ -1867,9 +1867,9 @@
           "date": "2026/12/01",
           "batchCn": "第2波【確認加碼 25%】",
           "entryPx": 7404.2,
-          "r50": "未滿(21日 -1.3%)",
-          "r100": "未滿(21日 -1.3%)",
-          "r250": "未滿(21日 -1.3%)",
+          "r50": "未滿(21日 -1.9%)",
+          "r100": "未滿(21日 -1.9%)",
+          "r250": "未滿(21日 -1.9%)",
           "postMaxDd": -7,
           "alphaStr": "-0.49%"
         },
@@ -1877,11 +1877,11 @@
           "date": "2026/11/23",
           "batchCn": "第2波【先鋒加碼 25%】",
           "entryPx": 7237.17,
-          "r50": "未滿(26日 +1.0%)",
-          "r100": "未滿(26日 +1.0%)",
-          "r250": "未滿(26日 +1.0%)",
+          "r50": "未滿(26日 +0.4%)",
+          "r100": "未滿(26日 +0.4%)",
+          "r250": "未滿(26日 +0.4%)",
           "postMaxDd": -4.85,
-          "alphaStr": "+0.56%"
+          "alphaStr": "+0.55%"
         },
         {
           "date": "2026/04/06",
@@ -1889,9 +1889,9 @@
           "entryPx": 6611.83,
           "r50": "+13.60%",
           "r100": "+16.93%",
-          "r250": "未滿(187日 +10.5%)",
+          "r250": "未滿(187日 +9.9%)",
           "postMaxDd": -1.17,
-          "alphaStr": "+11.14%"
+          "alphaStr": "+11.07%"
         },
         {
           "date": "2026/04/01",
@@ -1899,9 +1899,9 @@
           "entryPx": 6575.32,
           "r50": "+13.02%",
           "r100": "+16.76%",
-          "r250": "未滿(189日 +11.1%)",
+          "r250": "未滿(189日 +10.5%)",
           "postMaxDd": -1.53,
-          "alphaStr": "+12.03%"
+          "alphaStr": "+11.96%"
         },
         {
           "date": "2025/04/24",
@@ -1911,7 +1911,7 @@
           "r100": "+20.34%",
           "r250": "+29.60%",
           "postMaxDd": -2.06,
-          "alphaStr": "+26.72%"
+          "alphaStr": "+26.57%"
         }
       ],
       "candles120": [
@@ -3823,15 +3823,15 @@
           "d": "2026-12-31",
           "o": 7314.37,
           "h": 7322.6,
-          "l": 7307.76,
-          "c": 7307.87,
-          "ma20": 7241.59,
-          "ma50": 7378.59,
-          "ma200": 7404.99,
-          "dd30": 1.73,
+          "l": 7217.92,
+          "c": 7265.61,
+          "ma20": 7239.48,
+          "ma50": 7377.74,
+          "ma200": 7404.78,
+          "dd30": 2.3,
           "maxDd30": 7.19,
-          "vix": 17.55,
-          "rsi": 64.28,
+          "vix": 17.69,
+          "rsi": 61.44,
           "sig": 0,
           "batchEn": ""
         }
@@ -3871,14 +3871,14 @@
         },
         {
           "label": "台股加權指數 大盤本益比",
-          "value": 18.94,
+          "value": 14.86,
           "updateDate": "20261231",
           "avg20y": 16.5,
-          "pct": 50,
+          "pct": 27,
           "avgPct": 36,
           "avgLabel": "長期均參考",
           "avgPctLabel": "參考區間位階",
-          "source": "財報狗(加權大盤PE)",
+          "source": "TWSE上市中位數",
           "tier": {
             "label": "⚖️ 合理 (常態)",
             "color": "#3b82f6"
@@ -3922,7 +3922,7 @@
         {
           "name": "10Y-2Y 殖利率利差 (T10Y2Y)",
           "val": "+0.23%",
-          "date": "2026-12-30",
+          "date": "2026-12-31",
           "pts": 5,
           "emoji": "🟢",
           "color": "#22c55e"
@@ -4115,7 +4115,7 @@
           "o": 7368.47,
           "h": 7436.59,
           "l": 6885.91,
-          "c": 7307.87
+          "c": 7265.61
         }
       ]
     },
@@ -4316,8 +4316,8 @@
     }
   },
   "fxUsdTwd": {
-    "rate": 33.1,
-    "changePct": 0.28,
+    "rate": 33.11,
+    "changePct": 0.33,
     "date": "2026-12-31"
   },
   "quotes": [
@@ -4326,11 +4326,11 @@
       "name": "全球價值股ETF",
       "market": "US",
       "currency": "USD",
-      "price": 81.01,
-      "prevClose": 81.75,
-      "change": -0.74,
-      "changePct": -0.91,
-      "date": "2026-12-30",
+      "price": 80.59,
+      "prevClose": 81.01,
+      "change": -0.41,
+      "changePct": -0.51,
+      "date": "2026-12-31",
       "status": "ok"
     },
     {
@@ -4338,10 +4338,10 @@
       "name": "國際大型價值股ETF",
       "market": "US",
       "currency": "USD",
-      "price": 76.59,
+      "price": 76.28,
       "prevClose": 76.56,
-      "change": 0.03,
-      "changePct": 0.04,
+      "change": -0.28,
+      "changePct": -0.37,
       "date": "2026-12-31",
       "status": "ok"
     },
@@ -4350,10 +4350,10 @@
       "name": "黃金＋美股槓桿ETF",
       "market": "US",
       "currency": "USD",
-      "price": 45.06,
+      "price": 45.48,
       "prevClose": 45,
-      "change": 0.06,
-      "changePct": 0.13,
+      "change": 0.48,
+      "changePct": 1.07,
       "date": "2026-12-31",
       "status": "ok"
     },
@@ -4362,10 +4362,10 @@
       "name": "那斯達克100收益ETF",
       "market": "US",
       "currency": "USD",
-      "price": 52.03,
+      "price": 51.7,
       "prevClose": 52.15,
-      "change": -0.12,
-      "changePct": -0.22,
+      "change": -0.45,
+      "changePct": -0.86,
       "date": "2026-12-31",
       "status": "ok"
     },
@@ -4374,10 +4374,10 @@
       "name": "超大型價值股ETF",
       "market": "US",
       "currency": "USD",
-      "price": 163.82,
+      "price": 163.02,
       "prevClose": 164.2,
-      "change": -0.38,
-      "changePct": -0.23,
+      "change": -1.18,
+      "changePct": -0.72,
       "date": "2026-12-31",
       "status": "ok"
     },
@@ -4386,10 +4386,10 @@
       "name": "半導體ETF",
       "market": "US",
       "currency": "USD",
-      "price": 436.83,
+      "price": 431.04,
       "prevClose": 437.14,
-      "change": -0.31,
-      "changePct": -0.07,
+      "change": -6.1,
+      "changePct": -1.4,
       "date": "2026-12-31",
       "status": "ok"
     },
@@ -4398,10 +4398,10 @@
       "name": "標普500動能ETF",
       "market": "US",
       "currency": "USD",
-      "price": 126.88,
+      "price": 125.72,
       "prevClose": 127.06,
-      "change": -0.18,
-      "changePct": -0.14,
+      "change": -1.34,
+      "changePct": -1.05,
       "date": "2026-12-31",
       "status": "ok"
     },
@@ -4410,10 +4410,10 @@
       "name": "半導體2倍槓桿ETF",
       "market": "US",
       "currency": "USD",
-      "price": 41.54,
+      "price": 40.37,
       "prevClose": 41.79,
-      "change": -0.25,
-      "changePct": -0.61,
+      "change": -1.42,
+      "changePct": -3.4,
       "date": "2026-12-31",
       "status": "ok"
     },
@@ -4422,10 +4422,10 @@
       "name": "美國最低波動ETF",
       "market": "US",
       "currency": "USD",
-      "price": 102.48,
+      "price": 102.1,
       "prevClose": 102.75,
-      "change": -0.27,
-      "changePct": -0.26,
+      "change": -0.65,
+      "changePct": -0.63,
       "date": "2026-12-31",
       "status": "ok"
     },
@@ -4434,10 +4434,10 @@
       "name": "資訊科技ETF",
       "market": "US",
       "currency": "USD",
-      "price": 107.11,
+      "price": 106.07,
       "prevClose": 107.5,
-      "change": -0.39,
-      "changePct": -0.36,
+      "change": -1.43,
+      "changePct": -1.33,
       "date": "2026-12-31",
       "status": "ok"
     },
@@ -4446,10 +4446,10 @@
       "name": "股息增值ETF",
       "market": "US",
       "currency": "USD",
-      "price": 242.49,
+      "price": 240.95,
       "prevClose": 243.25,
-      "change": -0.76,
-      "changePct": -0.31,
+      "change": -2.3,
+      "changePct": -0.95,
       "date": "2026-12-31",
       "status": "ok"
     },
@@ -4458,10 +4458,10 @@
       "name": "標普500指數",
       "market": "US",
       "currency": "USD",
-      "price": 669.01,
+      "price": 665.01,
       "prevClose": 670.86,
-      "change": -1.85,
-      "changePct": -0.28,
+      "change": -5.85,
+      "changePct": -0.87,
       "date": "2026-12-31",
       "status": "ok"
     },
@@ -4470,10 +4470,10 @@
       "name": "標普中型動能ETF",
       "market": "US",
       "currency": "USD",
-      "price": 132.76,
+      "price": 131.61,
       "prevClose": 132.88,
-      "change": -0.12,
-      "changePct": -0.09,
+      "change": -1.27,
+      "changePct": -0.96,
       "date": "2026-12-31",
       "status": "ok"
     },
