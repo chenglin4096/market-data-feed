@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-01T02:48:30.765Z",
+  "generatedAt": "2027-01-01T14:58:05.818Z",
   "source": "github-actions",
   "publicDataOnly": true,
   "indicators": {
@@ -3871,14 +3871,14 @@
         },
         {
           "label": "台股加權指數 大盤本益比",
-          "value": 14.86,
+          "value": 18.94,
           "updateDate": "20261231",
           "avg20y": 16.5,
-          "pct": 27,
+          "pct": 50,
           "avgPct": 36,
           "avgLabel": "長期均參考",
           "avgPctLabel": "參考區間位階",
-          "source": "TWSE上市中位數",
+          "source": "財報狗(加權大盤PE)",
           "tier": {
             "label": "⚖️ 合理 (常態)",
             "color": "#3b82f6"
