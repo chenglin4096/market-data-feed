@@ -1136,11 +1136,24 @@ export function extractQuoteFromYahooChart(json, meta) {
 }
 
 async function fetchYahooQuoteSnapshot(meta) {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(meta.yahooSymbol)}?range=10d&interval=1d`;
-  const json = await fetchJsonWithTimeout(url);
-  const q = extractQuoteFromYahooChart(json, meta);
-  if (!q) throw new Error(`Yahoo ${meta.yahooSymbol} 無有效報價`);
-  return q;
+  const candidates = [meta.yahooSymbol];
+  if (meta.market === 'TW') {
+    if (meta.yahooSymbol.endsWith('.TW')) candidates.push(meta.yahooSymbol.replace(/\.TW$/, '.TWO'));
+    else if (meta.yahooSymbol.endsWith('.TWO')) candidates.push(meta.yahooSymbol.replace(/\.TWO$/, '.TW'));
+  }
+  const errs = [];
+  for (const sym of candidates) {
+    try {
+      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=10d&interval=1d`;
+      const json = await fetchJsonWithTimeout(url);
+      const q = extractQuoteFromYahooChart(json, { ...meta, yahooSymbol: sym });
+      if (q) return q;
+      errs.push(`${sym}: 無有效報價`);
+    } catch (err) {
+      errs.push(`${sym}: ${err.message}`);
+    }
+  }
+  throw new Error(`Yahoo ${candidates.join('/')} 皆無有效報價 (${errs.join(' | ')})`);
 }
 
 async function loadPreviousSnapshot() {
