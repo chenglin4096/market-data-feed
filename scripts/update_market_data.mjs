@@ -1642,18 +1642,18 @@ async function main() {
       recFetch('INDPRO', 24)
     ]);
 
-    // 1) T10Y3M 倒掛狀態機（近 18 個月出現倒掛的月數）
+    // 1) T10Y3M 倒掛狀態機（以各月底最後收盤判定近 18 個月倒掛月數，與回測邏輯完全一致）
     let t10y3mVal = null, t10y3mDate = null, invMonths18 = 0;
     if (t10y3mObs.length) {
       t10y3mVal = Number(t10y3mObs[0].value.toFixed(2));
       t10y3mDate = t10y3mObs[0].date;
-      const byYmMin = new Map();
+      const byYmLast = new Map();
       for (const r of t10y3mObs) {
         const ym = r.date.slice(0, 7);
-        if (!byYmMin.has(ym) || r.value < byYmMin.get(ym)) byYmMin.set(ym, r.value);
+        if (!byYmLast.has(ym)) byYmLast.set(ym, r.value); // t10y3mObs 為降冪，首筆即月底最後值
       }
-      const recentYms = Array.from(byYmMin.keys()).sort().slice(-18);
-      invMonths18 = recentYms.filter(ym => byYmMin.get(ym) < 0).length;
+      const recentYms = Array.from(byYmLast.keys()).sort().slice(-18);
+      invMonths18 = recentYms.filter(ym => byYmLast.get(ym) < 0).length;
     }
 
     // 2) Sahm Rule
