@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-02T04:06:32.607Z",
+  "generatedAt": "2027-01-02T06:17:22.586Z",
   "source": "github-actions",
   "publicDataOnly": true,
   "indicators": {
@@ -1561,13 +1561,14 @@
     ]
   },
   "recessionRegime": {
-    "version": "e-orthogonal-4d-v1",
+    "version": "e-orthogonal-4d-v2",
     "direction": "risk-high",
-    "score": 31.5,
+    "score": 21.5,
     "state": 0,
     "stateKey": "normal",
     "stateLabel": "常態擴張／低風險",
     "rawState": 0,
+    "streakMonth": "2026-12",
     "warnStreak": 0,
     "contStreak": 0,
     "dimensions": {
@@ -1592,9 +1593,13 @@
         "sofrPlumbingAlert": false
       },
       "d4Factor": {
-        "score": 90,
+        "score": 40,
         "weight": 20,
-        "belowSma200": true,
+        "belowSma200": false,
+        "belowSma200Raw": true,
+        "spyGapPct": -1.48,
+        "spyBelow200Days": 0,
+        "trendGateMode": "200ma-2pct-5d",
         "factorLeader": "Defensive"
       }
     },
@@ -1611,7 +1616,8 @@
       "nfci": -0.458,
       "sofrIorbBps": 6,
       "spyClose": 723.41,
-      "spySma200": 734.29
+      "spySma200": 734.29,
+      "spyGapPct": -1.48
     },
     "asOfDate": "2026-12-31",
     "validCount": 7
