@@ -60,6 +60,9 @@
         <div id="baro-gauge-box" class="max-w-[260px] mx-auto"></div>
         <div id="baro-level-desc" class="text-sm text-slate-700 leading-relaxed px-2"></div>
         <div id="baro-updated" class="text-xs text-slate-400"></div>
+        <div class="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-left">
+          註：上方分數僅反映<strong>估值與情緒居高思危</strong>（<code>T10Y2Y</code> 線性計分）；衰退轉折請見下方黑框「<strong>🛡️ 正交衰退狀態機</strong>」。
+        </div>
       </div>
       <div id="baro-cards" class="grid grid-cols-2 gap-2.5"></div>
       <div id="mob-liquidity-card" class="card p-4 space-y-2.5"></div>
@@ -581,6 +584,31 @@
           ${bar('D1 總經先行 (45%)', rr.dimensions?.d1Macro?.score)}
           ${bar('D2 信用流動性 (35%)', rr.dimensions?.d2Credit?.score)}
           ${bar('D4 趨勢與因子閘門 (20%)', rr.dimensions?.d4Factor?.score)}
+        </div>
+        <div class="pt-2 border-t border-slate-200 space-y-1.5">
+          <div class="text-[11px] font-bold text-slate-800">📜 1990–2026 實測燈號與提醒簡表</div>
+          <div class="overflow-x-auto rounded-lg border border-slate-200">
+            <table class="w-full text-left text-[10px] border-collapse min-w-[440px]">
+              <thead class="bg-slate-100 text-slate-600 border-b border-slate-200">
+                <tr>
+                  <th class="py-1 px-1.5">事件</th>
+                  <th class="py-1 px-1 text-center">最高燈號</th>
+                  <th class="py-1 px-1.5">當時狀態機提醒</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 text-slate-700">
+                <tr class="bg-rose-50/40"><td class="py-1 px-1.5 font-semibold whitespace-nowrap">1990–91 衰退</td><td class="py-1 px-1 text-center whitespace-nowrap font-bold text-rose-700">緊縮 80.7</td><td class="py-1 px-1.5">90-09 警戒→11 緊縮（NFCI +0.48、破均線）</td></tr>
+                <tr class="bg-rose-50/40"><td class="py-1 px-1.5 font-semibold whitespace-nowrap">2000–02 泡沫</td><td class="py-1 px-1 text-center whitespace-nowrap font-bold text-rose-700">緊縮 74.7</td><td class="py-1 px-1.5">01-01 警戒(領先3月)，破均線擋價值陷阱</td></tr>
+                <tr class="bg-rose-50/40"><td class="py-1 px-1.5 font-semibold whitespace-nowrap">2007–09 海嘯</td><td class="py-1 px-1 text-center whitespace-nowrap font-bold text-rose-700">緊縮 87.7</td><td class="py-1 px-1.5">07-12 警戒(領先1月)→08-02 信用緊縮確認</td></tr>
+                <tr><td class="py-1 px-1.5 font-semibold whitespace-nowrap">2011 歐債</td><td class="py-1 px-1 text-center whitespace-nowrap font-bold text-emerald-700">常態 47.8</td><td class="py-1 px-1.5">0 誤報（D1 僅 9.8，屬波動非衰退）</td></tr>
+                <tr><td class="py-1 px-1.5 font-semibold whitespace-nowrap">2015–16 油價</td><td class="py-1 px-1 text-center whitespace-nowrap font-bold text-emerald-700">常態 41.0</td><td class="py-1 px-1.5">0 誤報（Sahm −0.03、NFCI −0.30）</td></tr>
+                <tr><td class="py-1 px-1.5 font-semibold whitespace-nowrap">2018 Q4 急殺</td><td class="py-1 px-1 text-center whitespace-nowrap font-bold text-emerald-700">常態 40.2</td><td class="py-1 px-1.5">0 誤報（僅破均線，非實體衰退）</td></tr>
+                <tr class="bg-slate-50"><td class="py-1 px-1.5 font-semibold whitespace-nowrap">2020 COVID</td><td class="py-1 px-1 text-center whitespace-nowrap font-bold text-rose-700">緊縮 74.7</td><td class="py-1 px-1.5">黑天鵝；爆發 1 月警戒、Sahm 4.0 確認</td></tr>
+                <tr class="bg-amber-50/40"><td class="py-1 px-1.5 font-semibold whitespace-nowrap">2022–24 倒掛</td><td class="py-1 px-1 text-center whitespace-nowrap font-bold text-amber-800">觀察 43.4</td><td class="py-1 px-1.5">0 誤報（僅黃燈觀察，保住多頭）</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="text-[10px] text-slate-400">主樣本 2000–2026（排除 COVID）：6M AUC 0.926｜SPY 含息 MaxDD −50.8%→−25.4%</div>
         </div>`;
     }
 
@@ -1073,14 +1101,24 @@
       const anyAlertHit = hyLevelHit || hyDeltaHit || ipHit || t10Hit;
       const conActive = defLeading && anyAlertHit;
 
+      const hyAlertHit = hyLevelHit || hyDeltaHit;
+      const macroWatchHit = ipHit || t10Hit;
       const conBadge = document.getElementById('cycle-con-badge');
       if (conBadge) {
-        conBadge.textContent = conActive ? '已觸發緊縮' : (anyAlertHit ? '警報已亮（非防禦）' : (defLeading ? '未觸發警報' : '未達主條件'));
+        conBadge.textContent = conActive
+          ? '已觸發緊縮'
+          : (hyAlertHit
+            ? '信用警報已亮（非防禦）'
+            : (macroWatchHit
+              ? '觀察（倒掛／工業偏弱）'
+              : (defLeading ? '未觸發警報' : '未達主條件')));
         conBadge.className = conActive
           ? 'px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-50 text-rose-700 border border-rose-200'
-          : (anyAlertHit
-            ? 'px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200'
-            : 'px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200');
+          : (hyAlertHit
+            ? 'px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-orange-50 text-orange-800 border border-orange-300'
+            : (macroWatchHit
+              ? 'px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200'
+              : 'px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200'));
       }
       const conRow = (tag, label, valTxt, hit, isPrimary = false) => {
         const cls = hit
@@ -1100,7 +1138,8 @@
           conRow('或', 'HY 利差 ≥ 4.20%', fmtPct(hyVal, false), hyLevelHit),
           conRow('或', 'ΔHY 20日 ≥ +0.50%', fmtPct(hyDeltaVal, true), hyDeltaHit),
           conRow('或', 'INDPRO 年增 < 0%', fmtPct(ipVal, true), ipHit),
-          conRow('或', '10Y-2Y 利差 < 0%', fmtPct(t10Val, true), t10Hit)
+          conRow('或', '10Y-2Y 利差 < 0%', fmtPct(t10Val, true), t10Hit),
+          `<div class="mt-1 p-2 rounded-lg bg-slate-100/80 border border-slate-200 text-[10.5px] text-slate-600 leading-snug"><strong>三級判讀：</strong>僅倒掛／工業偏弱屬黃燈觀察；HY 警報或流動性短板 ≤25 分屬橘紅燈壓力；衰退確認請以「晴雨表」分頁末尾黑框<strong>正交衰退狀態機</strong>為準。</div>`
         ].join('');
       }
 
@@ -1110,9 +1149,17 @@
         Slowdown:    ['品質／低波／高股息獲利等防禦複合因子領先，但信用利差、工業生產與殖利率曲線仍屬健康區間（未觸發緊縮警報）。', '控管槓桿與追價頻率，新資金分散至品質因子、核心指數與短債／現金緩衝。'],
         Contraction: ['防禦複合因子領先，且高收益債利差或總經風險指標轉弱觸發緊縮警報。', '保留充足現金與短債，降低高槓桿曝險，等待利差收斂或價值／規模轉強。']
       };
+      const rrM = state.data?.recessionRegime?.metrics;
+      const spyPx = (rrM && Number.isFinite(Number(rrM.spyClose))) ? Number(rrM.spyClose) : null;
+      const spy200 = (rrM && Number.isFinite(Number(rrM.spySma200))) ? Number(rrM.spySma200) : null;
+      const spyBelow200 = (state.data?.recessionRegime?.dimensions?.d4Factor?.belowSma200 === true) || (spyPx !== null && spy200 !== null && spyPx < spy200);
+      const bearTrapHtml = (spyBelow200 && (curPhase === 'Recovery' || curPhase === 'Expansion'))
+        ? `<div class="p-2 rounded-lg bg-orange-50 border border-orange-300 text-orange-900 text-xs font-medium">⚠️ <strong>趨勢閘門提醒（SPY &lt; 200MA）</strong>：${spyPx !== null && spy200 !== null ? `SPY ${spyPx.toFixed(2)} &lt; ${spy200.toFixed(2)}；` : ''}防範 2000／2022 型空頭價值或動量誤判，請併看「晴雨表」黑框<strong>正交衰退狀態機</strong>。</div>`
+        : '';
       const [sDesc, sAct] = stanceMap[curPhase] || stanceMap.Slowdown;
       document.getElementById('cycle-stance').innerHTML = `
         <p>${sDesc}${macroAuxZh ? `（總經領先時鐘輔助：<strong>${macroAuxZh}</strong>）` : ''}</p>
+        ${bearTrapHtml}
         <div class="p-2.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 font-semibold">建議：${sAct}</div>`;
 
       document.getElementById('cycle-etf-list').innerHTML = (cr.etfs || []).map(e => `
