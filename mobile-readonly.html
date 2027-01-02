@@ -63,6 +63,7 @@
       </div>
       <div id="baro-cards" class="grid grid-cols-2 gap-2.5"></div>
       <div id="mob-liquidity-card" class="card p-4 space-y-2.5"></div>
+      <div id="mob-recession-card" class="card p-4 space-y-2.5 !border-2 !border-slate-900 shadow-md"></div>
     </section>
 
     <!-- TAB 2: CYCLE WAVE (V4) -->
@@ -326,7 +327,7 @@
       const ny = cy - (r - 18) * Math.sin(rad);
       const xStart = cx - r, xEnd = cx + r;
 
-      return `<svg viewBox="0 0 300 175" class="w-full">
+      return `<svg viewBox="0 0 300 185" class="w-full">
         <defs>
           <linearGradient id="mobBaroGrad" x1="${xStart}" y1="${cy}" x2="${xEnd}" y2="${cy}" gradientUnits="userSpaceOnUse">
             <stop offset="0%"   stop-color="#2563eb"/>
@@ -340,9 +341,9 @@
         <line x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
         <circle cx="${cx}" cy="${cy}" r="8" fill="#0f172a"/>
         <circle cx="${cx}" cy="${cy}" r="3.5" fill="#ffffff"/>
-        <text x="${cx}" y="${cy + 28}" text-anchor="middle" font-size="28" font-weight="800" font-family="monospace" fill="${level.color}">${score}</text>
-        <text x="32" y="${cy + 20}" text-anchor="middle" font-size="10" fill="#64748b">低迷 0</text>
-        <text x="268" y="${cy + 20}" text-anchor="middle" font-size="10" fill="#64748b">100 熱絡</text>
+        <text x="${cx}" y="${cy + 36}" text-anchor="middle" font-size="22" font-weight="800" font-family="monospace" fill="${level.color}">${score}</text>
+        <text x="32" y="${cy + 22}" text-anchor="middle" font-size="10" fill="#64748b">低迷 0</text>
+        <text x="268" y="${cy + 22}" text-anchor="middle" font-size="10" fill="#64748b">100 熱絡</text>
       </svg>`;
     }
 
@@ -383,6 +384,7 @@
         </div>`;
       }).join('');
       renderMobileLiquidity();
+      renderMobileRecession();
     }
 
     function buildMobLiqSparkSvg(history, invertColor = false, placeholder = '待更新走勢', key = '') {
@@ -506,6 +508,80 @@
     function closeMobLiqChart() {
       const modal = document.getElementById('liq-chart-modal');
       if (modal) modal.classList.add('hidden');
+    }
+
+    function renderMobileRecession() {
+      const el = document.getElementById('mob-recession-card');
+      if (!el) return;
+      const isNum = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+      let rr = state.data?.recessionRegime || null;
+      if (!rr || !isNum(rr.score)) {
+        const ind = state.data?.indicators || {};
+        const t10y2y = isNum(ind.t10y2y?.value) ? Number(ind.t10y2y.value) : NaN;
+        const indpro = isNum(ind.indpro?.value) ? Number(ind.indpro.value) : NaN;
+        const st = isNum(ind.stlfsi4?.value) ? Number(ind.stlfsi4.value) : NaN;
+        const hy = isNum(state.data?.cycleRotation?.hySpread?.value) ? Number(state.data.cycleRotation.hySpread.value) : NaN;
+        const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
+        const d1Parts = [];
+        if (Number.isFinite(t10y2y)) d1Parts.push(t10y2y < 0 ? clamp(55 + (-t10y2y) * 25) : (t10y2y < 0.5 ? 30 : 0));
+        if (Number.isFinite(indpro)) d1Parts.push(clamp(((2 - indpro) / 6) * 100));
+        const d1 = d1Parts.length ? Number((d1Parts.reduce((a, b) => a + b, 0) / d1Parts.length).toFixed(1)) : 0;
+        const d2Parts = [];
+        if (Number.isFinite(hy)) d2Parts.push(clamp(((hy - 2.5) / 4.0) * 100));
+        if (Number.isFinite(st)) d2Parts.push(clamp(((st - (-1.0)) / 3.0) * 100));
+        const d2 = d2Parts.length ? Number((d2Parts.reduce((a, b) => a + b, 0) / d2Parts.length).toFixed(1)) : 0;
+        const fl = state.data?.cycleRotation?.macroClock?.factorLeader || null;
+        const d4 = fl === 'Defensive' ? 40 : 10;
+        const score = Number((0.45 * d1 + 0.35 * d2 + 0.20 * d4).toFixed(1));
+        const s = score >= 70 ? 3 : (score >= 56 ? 2 : (score >= 38 ? 1 : 0));
+        rr = {
+          isFallback: true,
+          score,
+          state: s,
+          stateLabel: ['常態擴張／低風險', '晚期觀察', '高度警戒', '衰退／緊縮確認'][s],
+          dimensions: { d1Macro: { score: d1 }, d2Credit: { score: d2 }, d4Factor: { score: d4 } },
+          metrics: {}
+        };
+      }
+      const badgeCls = [
+        'bg-emerald-50 text-emerald-700 border-emerald-200',
+        'bg-amber-50 text-amber-800 border-amber-200',
+        'bg-orange-50 text-orange-800 border-orange-200',
+        'bg-rose-50 text-rose-700 border-rose-200'
+      ][rr.state] || 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      const scorePos = isNum(rr.score) ? Math.max(0, Math.min(100, Number(rr.score))) : null;
+      const bar = (lbl, val) => {
+        const s = isNum(val) ? Math.round(Number(val)) : 0;
+        const col = s >= 65 ? '#e11d48' : (s >= 45 ? '#ea580c' : (s >= 28 ? '#d97706' : '#059669'));
+        return `<div class="space-y-0.5">
+          <div class="flex justify-between text-[11px]"><span class="text-slate-600 font-semibold">${lbl}</span><span class="font-mono font-bold text-slate-800">${isNum(val) ? s : '—'}</span></div>
+          <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full" style="width:${s}%;background:${col}"></div></div>
+        </div>`;
+      };
+      el.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-1.5">
+          <div class="flex items-center gap-1.5">
+            <span class="px-1.5 py-0.5 text-[9.5px] rounded bg-slate-900 text-white font-bold">總結</span>
+            <span class="text-sm font-extrabold text-slate-900">🛡️ 正交衰退狀態機</span>
+          </div>
+          <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${badgeCls}">${rr.stateLabel} · ${rr.score}</span>
+        </div>
+        <div class="space-y-1">
+          <div class="relative h-2.5 w-full rounded-full shadow-inner" style="background: linear-gradient(90deg, #059669 0%, #14b8a6 25%, #eab308 50%, #f97316 75%, #e11d48 100%);">
+            ${scorePos !== null ? `<div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-slate-900 border-2 border-white shadow" style="left:${scorePos}%"></div>` : ''}
+          </div>
+          <div class="flex justify-between text-[9.5px] text-slate-500 font-medium">
+            <span>0 低風險</span><span>38 觀察</span><span>56 警戒</span><span>70+ 緊縮</span>
+          </div>
+        </div>
+        <div class="text-[11px] text-slate-500">
+          去共線性 0 低風險→100 高風險（與估值晴雨表分離判讀）${rr.isFallback ? ' · 快照待同步試算' : ''}
+        </div>
+        <div class="space-y-2 pt-0.5">
+          ${bar('D1 總經先行 (45%)', rr.dimensions?.d1Macro?.score)}
+          ${bar('D2 信用流動性 (35%)', rr.dimensions?.d2Credit?.score)}
+          ${bar('D4 趨勢與因子閘門 (20%)', rr.dimensions?.d4Factor?.score)}
+        </div>`;
     }
 
     function renderMobileLiquidity() {
