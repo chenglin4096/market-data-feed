@@ -585,8 +585,13 @@
           ${bar('D2 信用流動性 (35%)', rr.dimensions?.d2Credit?.score)}
           ${bar('D4 趨勢與因子閘門 (20%)', rr.dimensions?.d4Factor?.score)}
         </div>
-        <div class="pt-2 border-t border-slate-200 space-y-1.5">
-          <div class="text-[11px] font-bold text-slate-800">📜 1990–2026 實測燈號與提醒簡表</div>
+        <details class="group pt-2 border-t border-slate-200">
+          <summary class="cursor-pointer select-none list-none flex items-center justify-between gap-2 text-[11px] py-1.5 px-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 font-bold text-slate-800">
+            <span>📜 1990–2026 實測燈號與提醒簡表</span>
+            <span class="text-[10px] font-medium text-indigo-600 group-open:hidden">點擊展開 ▾</span>
+            <span class="text-[10px] font-medium text-slate-500 hidden group-open:inline">點擊收合 ▴</span>
+          </summary>
+          <div class="mt-1.5 space-y-1.5">
           <div class="overflow-x-auto rounded-lg border border-slate-200">
             <table class="w-full text-left text-[10px] border-collapse min-w-[440px]">
               <thead class="bg-slate-100 text-slate-600 border-b border-slate-200">
@@ -609,7 +614,8 @@
             </table>
           </div>
           <div class="text-[10px] text-slate-400">主樣本 2000–2026（排除 COVID）：6M AUC 0.926｜SPY 含息 MaxDD −50.8%→−25.4%</div>
-        </div>`;
+          </div>
+        </details>`;
     }
 
     function renderMobileLiquidity() {
