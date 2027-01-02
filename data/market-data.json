@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2027-01-02T04:05:23.448Z",
+  "generatedAt": "2027-01-02T04:06:32.607Z",
   "source": "github-actions",
   "publicDataOnly": true,
   "indicators": {
@@ -1563,19 +1563,19 @@
   "recessionRegime": {
     "version": "e-orthogonal-4d-v1",
     "direction": "risk-high",
-    "score": 41.6,
-    "state": 1,
-    "stateKey": "watch",
-    "stateLabel": "晚期觀察",
-    "rawState": 1,
+    "score": 31.5,
+    "state": 0,
+    "stateKey": "normal",
+    "stateLabel": "常態擴張／低風險",
+    "rawState": 0,
     "warnStreak": 0,
     "contStreak": 0,
     "dimensions": {
       "d1Macro": {
-        "score": 35.4,
+        "score": 12.9,
         "weight": 45,
         "components": {
-          "ycRisk": 90,
+          "ycRisk": 0,
           "sahmRisk": 0,
           "icsaRisk": 0,
           "indproRisk": 22.4,
@@ -1601,7 +1601,7 @@
     "metrics": {
       "sahm": -0.03,
       "t10y3m": 0.75,
-      "invMonths18": 4,
+      "invMonths18": 1,
       "icsaNormYoy": -14.56,
       "indpro3mAnn": 0.21,
       "permitYoy": -14.14,
