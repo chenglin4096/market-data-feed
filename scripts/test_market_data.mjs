@@ -24,7 +24,8 @@ import {
   computeSofrIorbSpread,
   computeWeeklyTrendMeta,
   computeHySpreadTrendMeta,
-  evaluateLiquidityRisk
+  evaluateLiquidityRisk,
+  evaluateRecessionRegime
 } from './update_market_data.mjs';
 import {
   evaluateTacticalStrategy,
@@ -529,6 +530,46 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
   assert.equal(richRes.hySpread.delta20dBps, -16);
   assert.equal(richRes.hySpread.min60d, 3.54);
   assert.equal(richRes.hySpread.max60d, 3.7);
+}
+
+// 11. 正交四維衰退階段狀態機（Model E）單元測試
+{
+  // (a) 常態擴張（類似 2026-10）：低衰退風險 State=0
+  const normal = evaluateRecessionRegime({
+    sahm: 0.0, t10y3m: 0.78, invMonths18: 0, icsaNormYoy: -8, indpro3mAnn: 2.5, permitYoy: 4,
+    baa10y: 1.53, baaDelta3m: -0.05, baaPct: 12, nfci: -0.45, sofrIorbBps: 1.0,
+    spyClose: 610, spySma200: 560, belowSma200: false, factorLeader: 'Expansion'
+  });
+  assert.equal(normal.state, 0);
+  assert.ok(normal.score < 20, `常態擴張風險分應 < 20，實得 ${normal.score}`);
+  assert.equal(normal.dimensions.d2Credit.sofrPlumbingAlert, false);
+
+  // (b) 2022–24 類倒掛軟著陸（倒掛 > 3 個月但 Sahm 低、信用平穩、SPY 在均線上）→ 應停留在 Watch(1)，不可誤跳 Contraction(3)
+  const softLand = evaluateRecessionRegime({
+    sahm: 0.05, t10y3m: -1.1, invMonths18: 12, icsaNormYoy: 2, indpro3mAnn: 0.5, permitYoy: -3,
+    baa10y: 1.75, baaDelta3m: -0.1, baaPct: 25, nfci: -0.35, sofrIorbBps: 0.5,
+    spyClose: 500, spySma200: 460, belowSma200: false, factorLeader: 'Defensive'
+  });
+  assert.ok(softLand.state <= 1, `倒掛但信用/Sahm 平穩不應誤報 Warning/Contraction，實得 state=${softLand.state}`);
+
+  // (c) 2000 科技泡沫修正：即使 VALUE 領先（非 Defensive），只要 SPY < 200MA 閘門仍需拉高 D4 風險
+  const dotCom = evaluateRecessionRegime({
+    sahm: 0.45, t10y3m: 0.4, invMonths18: 8, icsaNormYoy: 22, indpro3mAnn: -3.5, permitYoy: -8,
+    baa10y: 2.8, baaDelta3m: 0.45, baaPct: 82, nfci: 0.35, sofrIorbBps: 12,
+    spyClose: 110, spySma200: 132, belowSma200: true, factorLeader: 'Recovery'
+  });
+  assert.equal(dotCom.dimensions.d4Factor.score, 70);
+  assert.equal(dotCom.dimensions.d2Credit.sofrPlumbingAlert, true);
+  assert.ok(dotCom.rawState >= 2, `科技泡沫主跌段 rawState 應 >= 2，實得 ${dotCom.rawState}`);
+
+  // (d) 2008 型衰退緊縮確認（Sahm >= 0.5 + 信用惡化 + 破 200MA）→ 立即進入 Contraction(3)
+  const gfc = evaluateRecessionRegime({
+    sahm: 0.72, t10y3m: 1.4, invMonths18: 6, icsaNormYoy: 38, indpro3mAnn: -7, permitYoy: -28,
+    baa10y: 3.9, baaDelta3m: 1.1, baaPct: 98, nfci: 1.2, sofrIorbBps: 15,
+    spyClose: 90, spySma200: 130, belowSma200: true, factorLeader: 'Defensive'
+  });
+  assert.equal(gfc.state, 3);
+  assert.ok(gfc.score >= 80, `2008 緊縮風險分應 >= 80，實得 ${gfc.score}`);
 }
 
 console.log('ALL_MARKET_DATA_TESTS_PASSED');
