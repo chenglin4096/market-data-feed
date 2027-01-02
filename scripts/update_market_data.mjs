@@ -588,7 +588,9 @@ export function evaluateRecessionRegime({
   hySpread = null, stlfsi4 = null,
   sofrIorbBps = null,
   spyClose = null, spySma200 = null, belowSma200 = false,
+  belowSma200Raw = null, spyGapPct = null, spyBelow200Days = null, trendGateMode = '200ma-2pct-5d',
   factorLeader = null,
+  currentMonth = null,
   prevRegime = null
 } = {}) {
   const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -684,22 +686,40 @@ export function evaluateRecessionRegime({
   const rawWatch = !rawContraction && !rawWarning && (d1 >= 38 || invCnt >= 3);
   const rawState = rawContraction ? 3 : (rawWarning ? 2 : (rawWatch ? 1 : 0));
 
+  const dates = [sahmDate, t10y3mDate, icsaNormDate, indpro3mDate, permitDate, baaDate, nfciDate].filter(Boolean).sort();
+  const asOfDate = dates.length ? dates[dates.length - 1] : null;
+  const streakMonth = (typeof currentMonth === 'string' && /^\d{4}-\d{2}$/.test(currentMonth))
+    ? currentMonth
+    : (asOfDate ? asOfDate.slice(0, 7) : new Date().toISOString().slice(0, 7));
+
   let state = Number.isInteger(prevRegime?.state) ? prevRegime.state : 0;
   let warnStreak = Number.isInteger(prevRegime?.warnStreak) ? prevRegime.warnStreak : 0;
   let contStreak = Number.isInteger(prevRegime?.contStreak) ? prevRegime.contStreak : 0;
-  if (rawState === 3) { contStreak++; warnStreak++; }
-  else if (rawState === 2) { contStreak = 0; warnStreak++; }
-  else { contStreak = 0; warnStreak = 0; }
+  const prevMonth = (typeof prevRegime?.streakMonth === 'string' && /^\d{4}-\d{2}$/.test(prevRegime.streakMonth))
+    ? prevRegime.streakMonth
+    : null;
+  const isSameMonth = prevMonth !== null && prevMonth === streakMonth;
+  const severeImmediate = rawContraction && sahmNum !== null && sahmNum >= 0.50 && d2 >= 65;
 
-  if (contStreak >= 2 || (rawContraction && sahmNum !== null && sahmNum >= 0.50 && d2 >= 65)) {
+  if (!isSameMonth) {
+    // 僅在跨月時推進遲滯計數（避免每日排程誤將「連 2 月」變成「連 2 天」）
+    if (rawState === 3) { contStreak++; warnStreak++; }
+    else if (rawState === 2) { contStreak = 0; warnStreak++; }
+    else { contStreak = 0; warnStreak = 0; }
+
+    if (contStreak >= 2 || severeImmediate) {
+      state = 3;
+    } else if (state === 3) {
+      if (rawState <= 1) state = rawState;
+      else if (rawState === 2 && !below && d2 < 55) state = 2;
+    } else if (warnStreak >= 2) {
+      state = 2;
+    } else {
+      state = rawState === 2 ? Math.max(1, state) : rawState;
+    }
+  } else if (severeImmediate) {
+    // 同月內若爆發 Sahm≥0.50 + 信用重壓（D2≥65）仍允許立即升級緊急防禦
     state = 3;
-  } else if (state === 3) {
-    if (rawState <= 1) state = rawState;
-    else if (rawState === 2 && !below && d2 < 55) state = 2;
-  } else if (warnStreak >= 2) {
-    state = 2;
-  } else {
-    state = rawState === 2 ? Math.max(1, state) : rawState;
   }
 
   const stateMeta = [
@@ -709,16 +729,15 @@ export function evaluateRecessionRegime({
     { key: 'contraction', label: '衰退／緊縮確認' }
   ][state] || { key: 'normal', label: '常態擴張／低風險' };
 
-  const dates = [sahmDate, t10y3mDate, icsaNormDate, indpro3mDate, permitDate, baaDate, nfciDate].filter(Boolean).sort();
-
   return {
-    version: 'e-orthogonal-4d-v1',
+    version: 'e-orthogonal-4d-v2',
     direction: 'risk-high',
     score,
     state,
     stateKey: stateMeta.key,
     stateLabel: stateMeta.label,
     rawState,
+    streakMonth,
     warnStreak,
     contStreak,
     dimensions: {
@@ -746,6 +765,10 @@ export function evaluateRecessionRegime({
         score: d4Score,
         weight: 20,
         belowSma200: below,
+        belowSma200Raw: belowSma200Raw !== null ? Boolean(belowSma200Raw) : below,
+        spyGapPct: Number.isFinite(Number(spyGapPct)) ? Number(Number(spyGapPct).toFixed(2)) : null,
+        spyBelow200Days: Number.isInteger(spyBelow200Days) ? spyBelow200Days : null,
+        trendGateMode,
         factorLeader: factorLeader || null
       }
     },
@@ -762,9 +785,10 @@ export function evaluateRecessionRegime({
       nfci: Number.isFinite(Number(nfci)) ? Number(Number(nfci).toFixed(3)) : null,
       sofrIorbBps: Number.isFinite(Number(sofrIorbBps)) ? Number(Number(sofrIorbBps).toFixed(1)) : null,
       spyClose: Number.isFinite(Number(spyClose)) ? Number(Number(spyClose).toFixed(2)) : null,
-      spySma200: Number.isFinite(Number(spySma200)) ? Number(Number(spySma200).toFixed(2)) : null
+      spySma200: Number.isFinite(Number(spySma200)) ? Number(Number(spySma200).toFixed(2)) : null,
+      spyGapPct: Number.isFinite(Number(spyGapPct)) ? Number(Number(spyGapPct).toFixed(2)) : null
     },
-    asOfDate: dates.length ? dates[dates.length - 1] : null,
+    asOfDate,
     validCount: d1Parts.length + d2Parts.length
   };
 }
@@ -1725,8 +1749,8 @@ async function main() {
     const nfciVal = nfciObs.length ? Number(nfciObs[0].value.toFixed(3)) : null;
     const nfciDate = nfciObs.length ? nfciObs[0].date : null;
 
-    // 8) SPY 200 日均線趨勢閘門與因子主導
-    let spyClose = null, spySma200 = null, belowSma200 = false;
+    // 8) SPY 200 日均線趨勢閘門（±2% 緩衝帶 ＋ 連續 5 個交易日確認，避免盤整期來回洗盤）與因子主導
+    let spyClose = null, spySma200 = null, spyGapPct = null, spyBelow200Days = 0, belowSma200Raw = false, belowSma200 = false;
     try {
       const spyHist = await fetchYahooAdjHistory('SPY');
       if (spyHist.length >= 200) {
@@ -1734,7 +1758,18 @@ async function main() {
         spyClose = Number(sortedSpy[sortedSpy.length - 1].close.toFixed(2));
         const tail200 = sortedSpy.slice(-200).map(r => r.close);
         spySma200 = Number((tail200.reduce((a, b) => a + b, 0) / 200).toFixed(2));
-        belowSma200 = spyClose < spySma200;
+        spyGapPct = Number((((spyClose / spySma200) - 1) * 100).toFixed(2));
+        belowSma200Raw = spyClose < spySma200;
+        for (let k = sortedSpy.length - 1; k >= Math.max(199, sortedSpy.length - 5); k--) {
+          const win = sortedSpy.slice(k - 199, k + 1).map(r => r.close);
+          const ma = win.reduce((a, b) => a + b, 0) / 200;
+          if (sortedSpy[k].close < ma * 0.98) spyBelow200Days++;
+          else break;
+        }
+        const prevConfirmed = Boolean(prev?.recessionRegime?.dimensions?.d4Factor?.trendGateMode === '200ma-2pct-5d' && prev?.recessionRegime?.dimensions?.d4Factor?.belowSma200);
+        belowSma200 = prevConfirmed
+          ? spyClose <= spySma200 * 1.02
+          : spyBelow200Days >= 5;
       }
     } catch (err) {
       warnings.push(`recession:SPY200: ${err.message || err}`);
@@ -1756,7 +1791,8 @@ async function main() {
       hySpread: Number.isFinite(Number(hySpread?.value)) ? Number(hySpread.value) : null,
       stlfsi4: Number.isFinite(Number(indicators.stlfsi4?.value)) ? Number(indicators.stlfsi4.value) : null,
       sofrIorbBps: sofrBps,
-      spyClose, spySma200, belowSma200,
+      spyClose, spySma200, belowSma200, belowSma200Raw, spyGapPct, spyBelow200Days,
+      trendGateMode: '200ma-2pct-5d',
       factorLeader,
       prevRegime: prev?.recessionRegime || null
     });
