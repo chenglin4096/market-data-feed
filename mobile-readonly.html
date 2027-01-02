@@ -52,10 +52,14 @@
 
     <!-- TAB 1: BAROMETER -->
     <section id="panel-barometer" class="space-y-3">
-      <div class="card p-4 text-center space-y-2">
-        <div class="flex items-center justify-between text-xs">
-          <span class="font-bold text-slate-800">美股大盤晴雨表</span>
-          <span id="baro-health-pill" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 text-slate-600">載入中</span>
+      <div id="mob-summary-bar" class="card p-3 space-y-2 border-slate-300 bg-white"></div>
+      <div id="mob-baro-card" class="card p-4 text-center space-y-2">
+        <div class="flex items-center justify-between text-xs gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="font-bold text-slate-800">美股大盤晴雨表</span>
+            <span class="px-1.5 py-0.5 text-[9.5px] rounded bg-slate-100 text-slate-500 border border-slate-200 font-medium shrink-0">↑越高越熱</span>
+          </div>
+          <span id="baro-health-pill" class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 text-slate-600 shrink-0">載入中</span>
         </div>
         <div id="baro-gauge-box" class="max-w-[260px] mx-auto"></div>
         <div id="baro-level-desc" class="text-sm text-slate-700 leading-relaxed px-2"></div>
@@ -314,7 +318,7 @@
       });
       const total = wTot > 0 ? Math.round(wSum / wTot) : 50;
       let level = { name: '中性常態', color: '#ca8a04', desc: '景氣與風險指標均衡，維持紀律配置。' };
-      if (total <= 20) level = { name: '極度低迷', color: '#0284c7', desc: '恐慌高漲或總經偏弱，對長線投資人反而是分批布局區。' };
+      if (total <= 20) level = { name: '極度低迷', color: '#059669', desc: '恐慌高漲或總經偏弱，對長線投資人反而是分批布局區。' };
       else if (total <= 40) level = { name: '偏冷保守', color: '#059669', desc: '部分指標降溫，適合定期定額、保留彈性。' };
       else if (total <= 60) level = { name: '中性常態', color: '#ca8a04', desc: '景氣與風險指標均衡，維持目標權重。' };
       else if (total <= 80) level = { name: '偏熱警戒', color: '#ea580c', desc: '市場偏強，建議檢視槓桿與安全邊際。' };
@@ -388,6 +392,93 @@
       }).join('');
       renderMobileLiquidity();
       renderMobileRecession();
+      renderMobileSummaryBar(res);
+    }
+
+    function renderMobileSummaryBar(baroRes) {
+      const el = document.getElementById('mob-summary-bar');
+      if (!el || !state.data) return;
+      const isNum = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+      const res = baroRes || (state.data.indicators ? scoreBaro(state.data.indicators) : null);
+      const baroScore = res ? res.total : null;
+      const baroName = res ? res.level.name : '—';
+      const baroCls = baroScore === null
+        ? 'border-slate-200 bg-slate-50 text-slate-600'
+        : baroScore <= 40 ? 'border-emerald-300 bg-emerald-50/70 text-emerald-900'
+        : baroScore <= 60 ? 'border-amber-300 bg-amber-50/70 text-amber-900'
+        : baroScore <= 80 ? 'border-orange-300 bg-orange-50/70 text-orange-900'
+        : 'border-rose-300 bg-rose-50/70 text-rose-900';
+
+      const rrRaw = state.data?.recessionRegime;
+      const rrFallback = !(rrRaw && isNum(rrRaw.score));
+      const rrScore = rrFallback ? null : Number(rrRaw.score);
+      const rrState = rrFallback ? 0 : (Number.isInteger(rrRaw.state) ? rrRaw.state : 0);
+      const rrShort = rrFallback ? '待同步' : (['常態擴張', '晚期觀察', '高度警戒', '衰退確認'][rrState] || '—');
+      const rrCls = rrFallback
+        ? 'border-dashed border-slate-400 bg-slate-50 text-slate-600'
+        : rrState === 3 ? 'border-rose-300 bg-rose-50/70 text-rose-900'
+        : rrState === 2 ? 'border-orange-300 bg-orange-50/70 text-orange-900'
+        : rrState === 1 ? 'border-amber-300 bg-amber-50/70 text-amber-900'
+        : 'border-emerald-300 bg-emerald-50/70 text-emerald-900';
+
+      const lr = state.data?.liquidityRisk || null;
+      const lrScore = (lr && isNum(lr.score)) ? Number(lr.score) : null;
+      const lrLabel = lr?.level?.label || '—';
+      const lrRedCnt = (Array.isArray(lr?.components) ? lr.components : []).filter(c => isNum(c.score) && Number(c.score) <= 25).length;
+      const lrCls = lrScore === null
+        ? 'border-slate-200 bg-slate-50 text-slate-600'
+        : (lrScore <= 40 || lrRedCnt > 0) ? 'border-rose-300 bg-rose-50/70 text-rose-900'
+        : lrScore <= 60 ? 'border-amber-300 bg-amber-50/70 text-amber-900'
+        : 'border-emerald-300 bg-emerald-50/70 text-emerald-900';
+
+      const mc = state.data?.cycleRotation?.macroClock || {};
+      const cycZh = mc.leaderZh || mc.zh || '—';
+      const cycPhase = mc.phase || '';
+      const cycCls = cycPhase === 'Contraction'
+        ? 'border-rose-300 bg-rose-50/70 text-rose-900'
+        : cycPhase === 'Slowdown' ? 'border-amber-300 bg-amber-50/70 text-amber-900'
+        : 'border-emerald-300 bg-emerald-50/70 text-emerald-900';
+
+      const acts = [];
+      if (rrFallback) acts.push('正式快照待同步，下方衰退狀態機暫用試算');
+      else if (rrState >= 3) acts.push('衰退確認 → 防禦優先，控管槓桿');
+      else if (rrState === 2) acts.push('高度警戒 → 暫停新增槓桿');
+      else if (rrState === 1) acts.push('晚期觀察 → 追蹤信用與 Sahm');
+      else acts.push('衰退風險低 → 維持紀律配置');
+      if (baroScore !== null && baroScore >= 61) acts.push(baroScore >= 81 ? '估值過熱留意追高' : '估值偏熱留意槓桿');
+      if (lrRedCnt > 0) acts.push(`流動性短板紅燈 ${lrRedCnt} 項`);
+
+      const jump = id => `document.getElementById('${id}')?.scrollIntoView({behavior:'smooth',block:'start'})`;
+      el.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <span class="px-1.5 py-0.5 text-[9.5px] rounded bg-slate-900 text-white font-bold">今日總結</span>
+            <span class="text-[11px] font-bold text-slate-800">綠＝有利｜黃＝觀察｜紅＝警戒</span>
+          </div>
+          <span class="text-[9.5px] text-slate-400">點卡片跳轉</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+          <button type="button" onclick="${jump('mob-recession-card')}" class="text-left p-2 rounded-xl border ${rrCls}">
+            <div class="flex justify-between text-[9.5px] opacity-80"><span>🛡️ 衰退風險</span><span>↑越危險</span></div>
+            <div class="flex items-baseline justify-between mt-0.5"><span class="font-bold truncate">${rrShort}</span><span class="font-mono font-extrabold text-sm ${rrFallback ? 'text-slate-500' : ''}">${rrScore !== null ? rrScore : '試算'}</span></div>
+          </button>
+          <button type="button" onclick="${jump('mob-baro-card')}" class="text-left p-2 rounded-xl border ${baroCls}">
+            <div class="flex justify-between text-[9.5px] opacity-80"><span>🌡️ 估值溫度</span><span>↑越熱</span></div>
+            <div class="flex items-baseline justify-between mt-0.5"><span class="font-bold truncate">${baroName}</span><span class="font-mono font-extrabold text-sm">${baroScore !== null ? baroScore : '—'}</span></div>
+          </button>
+          <button type="button" onclick="${jump('mob-liquidity-card')}" class="text-left p-2 rounded-xl border ${lrCls}">
+            <div class="flex justify-between text-[9.5px] opacity-80"><span>💧 流動性</span><span>↑越寬鬆</span></div>
+            <div class="flex items-baseline justify-between mt-0.5"><span class="font-bold truncate">${lrLabel}${lrRedCnt > 0 ? ' ⚠' : ''}</span><span class="font-mono font-extrabold text-sm">${lrScore !== null ? lrScore : '—'}</span></div>
+          </button>
+          <button type="button" onclick="switchTab('cycle')" class="text-left p-2 rounded-xl border ${cycCls}">
+            <div class="flex justify-between text-[9.5px] opacity-80"><span>🧭 因子位階</span><span>V4</span></div>
+            <div class="flex items-baseline justify-between mt-0.5"><span class="font-bold truncate">${cycZh}</span><span class="text-[9.5px] opacity-75">看波浪›</span></div>
+          </button>
+        </div>
+        <div class="text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 leading-snug">
+          <strong class="text-slate-900">動作：</strong>${acts.join('；')}。
+        </div>
+      `;
     }
 
     function buildMobLiqSparkSvg(history, invertColor = false, placeholder = '待更新走勢', key = '') {
@@ -546,44 +637,66 @@
           metrics: {}
         };
       }
-      const badgeCls = [
-        'bg-emerald-50 text-emerald-700 border-emerald-200',
-        'bg-amber-50 text-amber-800 border-amber-200',
-        'bg-orange-50 text-orange-800 border-orange-200',
-        'bg-rose-50 text-rose-700 border-rose-200'
-      ][rr.state] || 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      const isFallback = Boolean(rr.isFallback);
+      el.classList.remove('!border-slate-900', 'shadow-md', '!border-dashed', '!border-slate-400', 'bg-slate-50/70', 'shadow-none', 'bg-white');
+      if (isFallback) {
+        el.classList.add('!border-2', '!border-dashed', '!border-slate-400', 'bg-slate-50/70', 'shadow-none');
+      } else {
+        el.classList.add('!border-2', '!border-slate-900', 'shadow-md', 'bg-white');
+      }
+      const badgeCls = isFallback
+        ? 'bg-slate-100 text-slate-600 border-dashed border-slate-400'
+        : ([
+          'bg-emerald-50 text-emerald-700 border-emerald-200',
+          'bg-amber-50 text-amber-800 border-amber-200',
+          'bg-orange-50 text-orange-800 border-orange-200',
+          'bg-rose-50 text-rose-700 border-rose-200'
+        ][rr.state] || 'bg-emerald-50 text-emerald-700 border-emerald-200');
+      const d4Meta = rr.dimensions?.d4Factor || {};
+      const spyGapVal = isNum(d4Meta.spyGapPct) ? Number(d4Meta.spyGapPct) : (isNum(rr.metrics?.spyGapPct) ? Number(rr.metrics.spyGapPct) : null);
+      const d4Note = d4Meta.belowSma200
+        ? `已確認破 200MA −2%${spyGapVal !== null ? ` (${spyGapVal.toFixed(1)}%)` : ''}`
+        : (d4Meta.belowSma200Raw
+          ? `200MA ±2% 緩衝內${spyGapVal !== null ? ` (${spyGapVal.toFixed(1)}%)` : ''}`
+          : (spyGapVal !== null ? `200MA 上方 (+${spyGapVal.toFixed(1)}%)` : ''));
       const scorePos = isNum(rr.score) ? Math.max(0, Math.min(100, Number(rr.score))) : null;
-      const bar = (lbl, val) => {
+      const bar = (lbl, val, sub = '') => {
         const s = isNum(val) ? Math.round(Number(val)) : 0;
-        const col = s >= 65 ? '#e11d48' : (s >= 45 ? '#ea580c' : (s >= 28 ? '#d97706' : '#059669'));
+        const col = isFallback ? '#94a3b8' : (s >= 65 ? '#e11d48' : (s >= 45 ? '#ea580c' : (s >= 28 ? '#d97706' : '#059669')));
         return `<div class="space-y-0.5">
-          <div class="flex justify-between text-[11px]"><span class="text-slate-600 font-semibold">${lbl}</span><span class="font-mono font-bold text-slate-800">${isNum(val) ? s : '—'}</span></div>
+          <div class="flex justify-between text-[11px] gap-1"><span class="text-slate-600 font-semibold truncate">${lbl}${sub ? ` <span class="text-[9.5px] font-normal text-slate-400">· ${sub}</span>` : ''}</span><span class="font-mono font-bold ${isFallback ? 'text-slate-500' : 'text-slate-800'} shrink-0">${isNum(val) ? s : '—'}</span></div>
           <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full" style="width:${s}%;background:${col}"></div></div>
         </div>`;
       };
       el.innerHTML = `
         <div class="flex flex-wrap items-center justify-between gap-1.5">
           <div class="flex items-center gap-1.5">
-            <span class="px-1.5 py-0.5 text-[9.5px] rounded bg-slate-900 text-white font-bold">總結</span>
-            <span class="text-sm font-extrabold text-slate-900">🛡️ 正交衰退狀態機</span>
+            ${isFallback
+              ? '<span class="px-1.5 py-0.5 text-[9.5px] rounded bg-amber-100 text-amber-900 border border-dashed border-amber-400 font-bold">暫用試算</span>'
+              : '<span class="px-1.5 py-0.5 text-[9.5px] rounded bg-slate-900 text-white font-bold">總結</span>'}
+            <span class="text-sm font-extrabold ${isFallback ? 'text-slate-600' : 'text-slate-900'}">🛡️ 正交衰退狀態機</span>
           </div>
-          <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${badgeCls}">${rr.stateLabel} · ${rr.score}</span>
+          <div class="flex items-center gap-1">
+            <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${badgeCls}">${rr.stateLabel} · ${rr.score}${isFallback ? '（試算）' : ''}</span>
+            <span class="px-1 py-0.5 text-[9px] rounded bg-slate-100 text-slate-500 border border-slate-200 font-medium">↑越危險</span>
+          </div>
         </div>
+        ${isFallback ? '<div class="p-2 rounded-lg bg-amber-50 border border-dashed border-amber-400 text-amber-900 text-[10.5px] leading-snug">⚠️ 尚未載入正式快照（目前為簡化試算值，非正式狀態機結果）。</div>' : ''}
         <div class="space-y-1">
-          <div class="relative h-2.5 w-full rounded-full shadow-inner" style="background: linear-gradient(90deg, #059669 0%, #14b8a6 25%, #eab308 50%, #f97316 75%, #e11d48 100%);">
-            ${scorePos !== null ? `<div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-slate-900 border-2 border-white shadow" style="left:${scorePos}%"></div>` : ''}
+          <div class="relative h-2.5 w-full rounded-full shadow-inner ${isFallback ? 'opacity-50' : ''}" style="background: linear-gradient(90deg, #059669 0%, #14b8a6 25%, #eab308 50%, #f97316 75%, #e11d48 100%);">
+            ${scorePos !== null ? `<div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full ${isFallback ? 'bg-slate-400 border-2 border-dashed border-white' : 'bg-slate-900 border-2 border-white'} shadow" style="left:${scorePos}%"></div>` : ''}
           </div>
           <div class="flex justify-between text-[9.5px] text-slate-500 font-medium">
             <span>0 低風險</span><span>38 觀察</span><span>56 警戒</span><span>70+ 緊縮</span>
           </div>
         </div>
         <div class="text-[11px] text-slate-500">
-          去共線性 0 低風險→100 高風險（與估值晴雨表分離判讀）${rr.isFallback ? ' · 快照待同步試算' : ''}
+          去共線性 0 低風險→100 高風險（與估值晴雨表分離判讀）${isFallback ? ' · 待同步正式快照' : (rr.asOfDate ? ` · ${rr.asOfDate}` : '')}
         </div>
         <div class="space-y-2 pt-0.5">
           ${bar('D1 總經先行 (45%)', rr.dimensions?.d1Macro?.score)}
           ${bar('D2 信用流動性 (35%)', rr.dimensions?.d2Credit?.score)}
-          ${bar('D4 趨勢與因子閘門 (20%)', rr.dimensions?.d4Factor?.score)}
+          ${bar('D4 趨勢與因子閘門 (20%)', rr.dimensions?.d4Factor?.score, d4Note)}
         </div>
         <details class="group pt-2 border-t border-slate-200">
           <summary class="cursor-pointer select-none list-none flex items-center justify-between gap-2 text-[11px] py-1.5 px-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 font-bold text-slate-800">
@@ -749,7 +862,10 @@
 
       el.innerHTML = `
         <div class="flex items-center justify-between gap-2">
-          <span class="text-sm font-extrabold text-slate-900">💧 資金流動性寬鬆度</span>
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-sm font-extrabold text-slate-900 truncate">💧 資金流動性寬鬆度</span>
+            <span class="px-1 py-0.5 text-[9px] rounded bg-slate-100 text-slate-500 border border-slate-200 font-medium shrink-0">↑越寬鬆</span>
+          </div>
           <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold border inline-flex items-center shrink-0 ${pillCls}">${alertDotHtml}${score !== null ? `${lvlLabel} · ${score}分` : '資料不足'}</span>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] text-slate-500">
@@ -1155,12 +1271,20 @@
         Slowdown:    ['品質／低波／高股息獲利等防禦複合因子領先，但信用利差、工業生產與殖利率曲線仍屬健康區間（未觸發緊縮警報）。', '控管槓桿與追價頻率，新資金分散至品質因子、核心指數與短債／現金緩衝。'],
         Contraction: ['防禦複合因子領先，且高收益債利差或總經風險指標轉弱觸發緊縮警報。', '保留充足現金與短債，降低高槓桿曝險，等待利差收斂或價值／規模轉強。']
       };
+      const rrD4 = state.data?.recessionRegime?.dimensions?.d4Factor;
       const rrM = state.data?.recessionRegime?.metrics;
       const spyPx = (rrM && Number.isFinite(Number(rrM.spyClose))) ? Number(rrM.spyClose) : null;
       const spy200 = (rrM && Number.isFinite(Number(rrM.spySma200))) ? Number(rrM.spySma200) : null;
-      const spyBelow200 = (state.data?.recessionRegime?.dimensions?.d4Factor?.belowSma200 === true) || (spyPx !== null && spy200 !== null && spyPx < spy200);
+      const hasV2Gate = rrD4?.trendGateMode === '200ma-2pct-5d';
+      const spyBelow200 = hasV2Gate
+        ? rrD4.belowSma200 === true
+        : ((rrD4?.belowSma200 === true) || (spyPx !== null && spy200 !== null && spyPx < spy200));
+      const spyInBuffer = hasV2Gate && rrD4.belowSma200Raw === true && rrD4.belowSma200 !== true;
+      const gapPct = Number.isFinite(Number(rrD4?.spyGapPct)) ? Number(rrD4.spyGapPct) : (spyPx !== null && spy200 !== null && spy200 > 0 ? Number((((spyPx / spy200) - 1) * 100).toFixed(2)) : null);
       const bearTrapHtml = (spyBelow200 && (curPhase === 'Recovery' || curPhase === 'Expansion'))
-        ? `<div class="p-2 rounded-lg bg-orange-50 border border-orange-300 text-orange-900 text-xs font-medium">⚠️ <strong>趨勢閘門提醒（SPY &lt; 200MA）</strong>：${spyPx !== null && spy200 !== null ? `SPY ${spyPx.toFixed(2)} &lt; ${spy200.toFixed(2)}；` : ''}防範 2000／2022 型空頭價值或動量誤判，請併看「晴雨表」黑框<strong>正交衰退狀態機</strong>。</div>`
+        ? `<div class="p-2 rounded-lg bg-orange-50 border border-orange-300 text-orange-900 text-xs font-medium">⚠️ <strong>趨勢閘門提醒（SPY 破 200MA −2% 連 5 日）</strong>：${spyPx !== null && spy200 !== null ? `SPY ${spyPx.toFixed(2)} &lt; ${spy200.toFixed(2)}（${gapPct !== null ? `${gapPct.toFixed(2)}%` : ''}）；` : ''}防範 2000／2022 型空頭價值或動量誤判，請併看「晴雨表」黑框<strong>正交衰退狀態機</strong>。</div>`
+        : (spyInBuffer && (curPhase === 'Recovery' || curPhase === 'Expansion'))
+        ? `<div class="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium">🟡 <strong>均線緩衝觀察</strong>：SPY ${spyPx !== null ? spyPx.toFixed(2) : '—'} 處於 200MA ${spy200 !== null ? spy200.toFixed(2) : '—'} ±2% 緩衝帶內（${gapPct !== null ? `${gapPct.toFixed(2)}%` : '—'}），未達連 5 日破位確認。</div>`
         : '';
       const [sDesc, sAct] = stanceMap[curPhase] || stanceMap.Slowdown;
       document.getElementById('cycle-stance').innerHTML = `
