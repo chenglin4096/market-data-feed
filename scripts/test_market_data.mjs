@@ -570,6 +570,40 @@ const DATA_PATH = path.resolve(__dirname, '..', 'data', 'market-data.json');
   });
   assert.equal(gfc.state, 3);
   assert.ok(gfc.score >= 80, `2008 緊縮風險分應 >= 80，實得 ${gfc.score}`);
+
+  // (e) 同月重複執行不可累加 warnStreak（修正「連 2 天」誤當「連 2 月」問題）
+  const warnInput = {
+    sahm: 0.30, t10y3m: 0.3, invMonths18: 6, icsaNormYoy: 12, indpro3mAnn: -1.0, permitYoy: -5,
+    baa10y: 2.35, baaDelta3m: 0.25, baaPct: 62, nfci: 0.02, sofrIorbBps: 2,
+    spyClose: 450, spySma200: 480, belowSma200: true, belowSma200Raw: true, spyGapPct: -6.25, spyBelow200Days: 5,
+    factorLeader: 'Defensive'
+  };
+  const m1Run1 = evaluateRecessionRegime({ ...warnInput, currentMonth: '2027-01', prevRegime: null });
+  assert.equal(m1Run1.rawState, 2);
+  assert.equal(m1Run1.warnStreak, 1);
+  assert.equal(m1Run1.state, 1, '首月出現 Warning 應先停在 Watch(1) 等待次月確認');
+  assert.equal(m1Run1.streakMonth, '2027-01');
+
+  const m1Run2 = evaluateRecessionRegime({ ...warnInput, currentMonth: '2027-01', prevRegime: m1Run1 });
+  assert.equal(m1Run2.warnStreak, 1, '同月內重跑不可再次累加 warnStreak');
+  assert.equal(m1Run2.state, 1, '同月內重跑不可提早升級為 Warning(2)');
+
+  const m2Run1 = evaluateRecessionRegime({ ...warnInput, currentMonth: '2027-02', prevRegime: m1Run2 });
+  assert.equal(m2Run1.warnStreak, 2, '跨入次月應累加 warnStreak 至 2');
+  assert.equal(m2Run1.state, 2, '連續 2 個月出現 Warning 應正式升級為 Warning(2)');
+  assert.equal(m2Run1.streakMonth, '2027-02');
+
+  // (f) D4 緩衝帶元資料紀錄（-1.48% 在 ±2% 緩衝內，belowSma200=false 但 belowSma200Raw=true）
+  const buffered = evaluateRecessionRegime({
+    sahm: -0.03, t10y3m: 0.75, invMonths18: 1, icsaNormYoy: -14.56, indpro3mAnn: 0.21, permitYoy: -14.14,
+    baa10y: 1.59, baaDelta3m: 0.13, baaPct: 30.3, nfci: -0.458, sofrIorbBps: 6,
+    spyClose: 723.41, spySma200: 734.29, belowSma200: false, belowSma200Raw: true, spyGapPct: -1.48, spyBelow200Days: 0,
+    factorLeader: 'Defensive', currentMonth: '2027-01'
+  });
+  assert.equal(buffered.dimensions.d4Factor.score, 40);
+  assert.equal(buffered.dimensions.d4Factor.belowSma200, false);
+  assert.equal(buffered.dimensions.d4Factor.belowSma200Raw, true);
+  assert.equal(buffered.dimensions.d4Factor.spyGapPct, -1.48);
 }
 
 console.log('ALL_MARKET_DATA_TESTS_PASSED');
