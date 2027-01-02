@@ -26,7 +26,12 @@ export const GUARDRAILS = {
   sofr:        { min: 0,       max: 12,       maxJumpAbs: 1.5, maxStaleDays: 10, unit: '%',        freq: 'daily', provider: 'FRED:SOFR',      label: '隔夜融資利率 (SOFR)' },
   iorb:        { min: 0,       max: 12,       maxJumpAbs: 1.5, maxStaleDays: 10, unit: '%',        freq: 'daily', provider: 'FRED:IORB',      label: '準備金餘額利率 (IORB)' },
   netLiquidity:{ min: 2.0,     max: 12.0,     maxJumpPct: 15, maxStaleDays: 21, unit: '兆美元',   freq: 'weekly', provider: 'FRED:WALCL-TGA-RRP', label: 'Fed 淨流動性' },
-  sofrIorb:    { min: -50,     max: 100,      maxJumpAbs: 50, maxStaleDays: 10, unit: 'bps',      freq: 'daily', provider: 'FRED:SOFR-IORB', label: 'SOFR - IORB 利差' }
+  sofrIorb:    { min: -50,     max: 100,      maxJumpAbs: 50, maxStaleDays: 10, unit: 'bps',      freq: 'daily', provider: 'FRED:SOFR-IORB', label: 'SOFR - IORB 利差' },
+  sahm:        { min: -2.0,    max: 12.0,     maxJumpAbs: 2.0, maxStaleDays: 75, unit: 'pp',      freq: 'monthly', provider: 'FRED:SAHMREALTIME', label: '薩姆規則 (Sahm Rule)' },
+  t10y3m:      { min: -4.0,    max: 5.0,      maxJumpAbs: 1.0, maxStaleDays: 10, unit: '%',       freq: 'daily',   provider: 'FRED:T10Y3M',       label: '10Y-3M 殖利率利差 (T10Y3M)' },
+  nfci:        { min: -2.0,    max: 5.0,      maxJumpAbs: 1.5, maxStaleDays: 21, unit: 'σ',       freq: 'weekly',  provider: 'FRED:NFCI',         label: '芝加哥聯準金融狀況指數 (NFCI)' },
+  permit:      { min: -70,     max: 120,      maxJumpAbs: 25,  maxStaleDays: 75, unit: '%',       freq: 'monthly', provider: 'FRED:PERMIT',       label: '建築許可年增率 (PERMIT)' },
+  baa10y:      { min: 0.5,     max: 10.0,     maxJumpAbs: 1.5, maxStaleDays: 10, unit: '%',       freq: 'daily',   provider: 'FRED:BAA10Y',       label: '穆迪 Baa 公司債利差 (BAA10Y)' }
 };
 
 export const FACTOR_ETFS = [
@@ -562,6 +567,205 @@ export function evaluateLiquidityRisk({ netLiq = null, sofrIorb = null, stlfsi4 
       error: components[3].error
     } : null,
     components
+  };
+}
+
+/**
+ * 正交四維衰退階段狀態機（Model E，去共線性，與估值居高思危完全分離）：
+ * - D1 總經先行 (45%)：T10Y3M 倒掛→轉正狀態機、Sahm Rule、ICSA/勞動力 YoY、INDPRO 3M 年化、PERMIT YoY
+ * - D2 信用流動性 (35%)：BAA10Y 分位數＋3M 走闊速度（或 HY 備援）、NFCI（或 STLFSI4 備援）；SOFR-IORB 僅作斷鏈開關
+ * - D4 市場趨勢＋因子閘門 (20%)：以 SPY < 200MA 閘門修正 2000 型價值領漲陷阱
+ * - Hysteresis 遲滯確認：進入／解除 Warning(2) 與 Contraction(3) 需連續 2 期確認（Sahm+信用重壓可單期進入）
+ */
+export function evaluateRecessionRegime({
+  sahm = null, sahmDate = null,
+  t10y3m = null, t10y3mDate = null, invMonths18 = 0,
+  icsaNormYoy = null, icsaNormDate = null,
+  indpro3mAnn = null, indpro3mDate = null,
+  permitYoy = null, permitDate = null,
+  baa10y = null, baaDate = null, baaDelta3m = null, baaPct = null,
+  nfci = null, nfciDate = null,
+  hySpread = null, stlfsi4 = null,
+  sofrIorbBps = null,
+  spyClose = null, spySma200 = null, belowSma200 = false,
+  factorLeader = null,
+  prevRegime = null
+} = {}) {
+  const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
+  const round1 = v => Number(Number(v).toFixed(1));
+  const invCnt = Number.isFinite(Number(invMonths18)) ? Number(invMonths18) : 0;
+
+  // D1 總經先行（各分項缺值時依有效權重正規化）
+  const d1Parts = [];
+  let ycRisk = null;
+  if (Number.isFinite(Number(t10y3m))) {
+    const y = Number(t10y3m);
+    if (y < 0) ycRisk = clamp(55 + Math.min(35, (-y) * 25));
+    else if (invCnt >= 3) ycRisk = clamp(75 + Math.min(25, y * 20)); // 倒掛後轉正：最高警訊
+    else if (y < 0.5) ycRisk = 30;
+    else ycRisk = 0;
+    d1Parts.push({ w: 0.25, s: ycRisk });
+  }
+  let sahmRisk = null;
+  if (Number.isFinite(Number(sahm))) {
+    sahmRisk = clamp((Number(sahm) / 0.50) * 85, 0, 100);
+    d1Parts.push({ w: 0.25, s: sahmRisk });
+  }
+  let icsaRisk = null;
+  if (Number.isFinite(Number(icsaNormYoy))) {
+    icsaRisk = clamp(((Number(icsaNormYoy) + 5) / 30) * 100);
+    d1Parts.push({ w: 0.20, s: icsaRisk });
+  }
+  let indproRisk = null;
+  if (Number.isFinite(Number(indpro3mAnn))) {
+    indproRisk = clamp(((2 - Number(indpro3mAnn)) / 8) * 100);
+    d1Parts.push({ w: 0.15, s: indproRisk });
+  }
+  let permitRisk = null;
+  if (Number.isFinite(Number(permitYoy))) {
+    permitRisk = clamp(((5 - Number(permitYoy)) / 30) * 100);
+    d1Parts.push({ w: 0.15, s: permitRisk });
+  }
+  const d1W = d1Parts.reduce((s, p) => s + p.w, 0);
+  const d1Score = d1W > 0 ? round1(d1Parts.reduce((s, p) => s + p.w * p.s, 0) / d1W) : null;
+
+  // D2 信用與系統流動性閘門
+  const d2Parts = [];
+  let baaRisk = null;
+  if (Number.isFinite(Number(baa10y))) {
+    const pct = Number.isFinite(Number(baaPct)) ? Number(baaPct) : clamp(((Number(baa10y) - 1.4) / 2.2) * 100);
+    const d3 = Number.isFinite(Number(baaDelta3m)) ? Number(baaDelta3m) : 0;
+    baaRisk = clamp(pct * 0.5 + clamp(((d3 + 0.1) / 0.8) * 100) * 0.5);
+    d2Parts.push({ w: 0.55, s: baaRisk });
+  } else if (Number.isFinite(Number(hySpread))) {
+    baaRisk = clamp(((Number(hySpread) - 2.5) / 4.0) * 100);
+    d2Parts.push({ w: 0.55, s: baaRisk });
+  }
+  let nfciRisk = null;
+  if (Number.isFinite(Number(nfci))) {
+    nfciRisk = clamp(((Number(nfci) - (-0.6)) / 1.1) * 100);
+    d2Parts.push({ w: 0.45, s: nfciRisk });
+  } else if (Number.isFinite(Number(stlfsi4))) {
+    nfciRisk = clamp(((Number(stlfsi4) - (-1.0)) / 3.0) * 100);
+    d2Parts.push({ w: 0.45, s: nfciRisk });
+  }
+  const d2W = d2Parts.reduce((s, p) => s + p.w, 0);
+  const d2Score = d2W > 0 ? round1(d2Parts.reduce((s, p) => s + p.w * p.s, 0) / d2W) : null;
+  const sofrPlumbingAlert = Number.isFinite(Number(sofrIorbBps)) && Number(sofrIorbBps) >= 10;
+
+  // D4 市場趨勢＋因子閘門
+  const factorDefensive = factorLeader === 'Defensive';
+  const below = Boolean(belowSma200);
+  const d4Score = below
+    ? (factorDefensive ? 90 : 70)
+    : (factorDefensive ? 40 : 10);
+
+  // 綜合衰退風險分（0=低風險, 100=高風險）
+  const compParts = [];
+  if (d1Score !== null) compParts.push({ w: 0.45, s: d1Score });
+  if (d2Score !== null) compParts.push({ w: 0.35, s: d2Score });
+  compParts.push({ w: 0.20, s: d4Score });
+  const compW = compParts.reduce((s, p) => s + p.w, 0);
+  const score = compW > 0 ? round1(compParts.reduce((s, p) => s + p.w * p.s, 0) / compW) : null;
+
+  const d1 = d1Score ?? 0;
+  const d2 = d2Score ?? 0;
+  const sahmNum = Number.isFinite(Number(sahm)) ? Number(sahm) : null;
+  const rawContraction = (
+    (sahmNum !== null && sahmNum >= 0.50 && (d2 >= 55 || below)) ||
+    (d1 >= 60 && d2 >= 65)
+  );
+  const rawWarning = (
+    !rawContraction && (
+      (d1 >= 48 && (d2 >= 52 || below)) ||
+      (score !== null && score >= 56)
+    )
+  );
+  const rawWatch = !rawContraction && !rawWarning && (d1 >= 38 || invCnt >= 3);
+  const rawState = rawContraction ? 3 : (rawWarning ? 2 : (rawWatch ? 1 : 0));
+
+  let state = Number.isInteger(prevRegime?.state) ? prevRegime.state : 0;
+  let warnStreak = Number.isInteger(prevRegime?.warnStreak) ? prevRegime.warnStreak : 0;
+  let contStreak = Number.isInteger(prevRegime?.contStreak) ? prevRegime.contStreak : 0;
+  if (rawState === 3) { contStreak++; warnStreak++; }
+  else if (rawState === 2) { contStreak = 0; warnStreak++; }
+  else { contStreak = 0; warnStreak = 0; }
+
+  if (contStreak >= 2 || (rawContraction && sahmNum !== null && sahmNum >= 0.50 && d2 >= 65)) {
+    state = 3;
+  } else if (state === 3) {
+    if (rawState <= 1) state = rawState;
+    else if (rawState === 2 && !below && d2 < 55) state = 2;
+  } else if (warnStreak >= 2) {
+    state = 2;
+  } else {
+    state = rawState === 2 ? Math.max(1, state) : rawState;
+  }
+
+  const stateMeta = [
+    { key: 'normal', label: '常態擴張／低風險' },
+    { key: 'watch', label: '晚期觀察' },
+    { key: 'warning', label: '高度警戒' },
+    { key: 'contraction', label: '衰退／緊縮確認' }
+  ][state] || { key: 'normal', label: '常態擴張／低風險' };
+
+  const dates = [sahmDate, t10y3mDate, icsaNormDate, indpro3mDate, permitDate, baaDate, nfciDate].filter(Boolean).sort();
+
+  return {
+    version: 'e-orthogonal-4d-v1',
+    direction: 'risk-high',
+    score,
+    state,
+    stateKey: stateMeta.key,
+    stateLabel: stateMeta.label,
+    rawState,
+    warnStreak,
+    contStreak,
+    dimensions: {
+      d1Macro: {
+        score: d1Score,
+        weight: 45,
+        components: {
+          ycRisk: ycRisk !== null ? round1(ycRisk) : null,
+          sahmRisk: sahmRisk !== null ? round1(sahmRisk) : null,
+          icsaRisk: icsaRisk !== null ? round1(icsaRisk) : null,
+          indproRisk: indproRisk !== null ? round1(indproRisk) : null,
+          permitRisk: permitRisk !== null ? round1(permitRisk) : null
+        }
+      },
+      d2Credit: {
+        score: d2Score,
+        weight: 35,
+        components: {
+          baaRisk: baaRisk !== null ? round1(baaRisk) : null,
+          nfciRisk: nfciRisk !== null ? round1(nfciRisk) : null
+        },
+        sofrPlumbingAlert
+      },
+      d4Factor: {
+        score: d4Score,
+        weight: 20,
+        belowSma200: below,
+        factorLeader: factorLeader || null
+      }
+    },
+    metrics: {
+      sahm: sahmNum,
+      t10y3m: Number.isFinite(Number(t10y3m)) ? Number(Number(t10y3m).toFixed(2)) : null,
+      invMonths18: invCnt,
+      icsaNormYoy: Number.isFinite(Number(icsaNormYoy)) ? Number(Number(icsaNormYoy).toFixed(2)) : null,
+      indpro3mAnn: Number.isFinite(Number(indpro3mAnn)) ? Number(Number(indpro3mAnn).toFixed(2)) : null,
+      permitYoy: Number.isFinite(Number(permitYoy)) ? Number(Number(permitYoy).toFixed(2)) : null,
+      baa10y: Number.isFinite(Number(baa10y)) ? Number(Number(baa10y).toFixed(2)) : null,
+      baaDelta3m: Number.isFinite(Number(baaDelta3m)) ? Number(Number(baaDelta3m).toFixed(2)) : null,
+      baaPct: Number.isFinite(Number(baaPct)) ? Number(Number(baaPct).toFixed(1)) : null,
+      nfci: Number.isFinite(Number(nfci)) ? Number(Number(nfci).toFixed(3)) : null,
+      sofrIorbBps: Number.isFinite(Number(sofrIorbBps)) ? Number(Number(sofrIorbBps).toFixed(1)) : null,
+      spyClose: Number.isFinite(Number(spyClose)) ? Number(Number(spyClose).toFixed(2)) : null,
+      spySma200: Number.isFinite(Number(spySma200)) ? Number(Number(spySma200).toFixed(2)) : null
+    },
+    asOfDate: dates.length ? dates[dates.length - 1] : null,
+    validCount: d1Parts.length + d2Parts.length
   };
 }
 
@@ -1415,6 +1619,151 @@ async function main() {
 
   const tacticalMonitor = await buildTacticalMonitor(indicators, warnings, prev?.tacticalMonitor || null);
 
+  // 正交四維衰退階段狀態機（Model E：去共線性，與估值居高思危分離）
+  let recessionRegime = prev?.recessionRegime || null;
+  try {
+    const recFetch = async (id, limit) => {
+      try {
+        const { obs } = await fetchFred(id, fredKey, limit);
+        return filterValidObs(obs);
+      } catch (err) {
+        warnings.push(`recession:${id}: ${err.message || err}`);
+        return [];
+      }
+    };
+    const [sahmObs, clfObs, t10y3mObs, nfciObs, permitObs, baaObs, icsaFullObs, indproFullObs] = await Promise.all([
+      recFetch('SAHMREALTIME', 12),
+      recFetch('CLF16OV', 36),
+      recFetch('T10Y3M', 480),
+      recFetch('NFCI', 30),
+      recFetch('PERMIT', 30),
+      recFetch('BAA10Y', 1200),
+      recFetch('ICSA', 90),
+      recFetch('INDPRO', 24)
+    ]);
+
+    // 1) T10Y3M 倒掛狀態機（近 18 個月出現倒掛的月數）
+    let t10y3mVal = null, t10y3mDate = null, invMonths18 = 0;
+    if (t10y3mObs.length) {
+      t10y3mVal = Number(t10y3mObs[0].value.toFixed(2));
+      t10y3mDate = t10y3mObs[0].date;
+      const byYmMin = new Map();
+      for (const r of t10y3mObs) {
+        const ym = r.date.slice(0, 7);
+        if (!byYmMin.has(ym) || r.value < byYmMin.get(ym)) byYmMin.set(ym, r.value);
+      }
+      const recentYms = Array.from(byYmMin.keys()).sort().slice(-18);
+      invMonths18 = recentYms.filter(ym => byYmMin.get(ym) < 0).length;
+    }
+
+    // 2) Sahm Rule
+    const sahmVal = sahmObs.length ? Number(sahmObs[0].value.toFixed(2)) : null;
+    const sahmDate = sahmObs.length ? sahmObs[0].date : null;
+
+    // 3) ICSA / CLF16OV 標準化 YoY%
+    let icsaNormYoy = null, icsaNormDate = null;
+    if (icsaFullObs.length >= 50 && clfObs.length >= 13) {
+      const icsaByYm = new Map();
+      for (const r of icsaFullObs) {
+        const ym = r.date.slice(0, 7);
+        if (!icsaByYm.has(ym)) icsaByYm.set(ym, []);
+        icsaByYm.get(ym).push(r.value);
+      }
+      const clfByYm = new Map(clfObs.map(r => [r.date.slice(0, 7), r.value]));
+      const yms = Array.from(icsaByYm.keys()).sort();
+      const latestYm = yms[yms.length - 1];
+      const [ly, lm] = latestYm.split('-').map(Number);
+      const prevYm = new Date(Date.UTC(ly - 1, lm - 1, 1)).toISOString().slice(0, 7);
+      const curArr = icsaByYm.get(latestYm)?.slice(0, 4) || [];
+      const prevArr = icsaByYm.get(prevYm)?.slice(0, 4) || [];
+      const curLf = clfByYm.get(latestYm) || clfObs[0]?.value;
+      const prevLf = clfByYm.get(prevYm) || curLf;
+      if (curArr.length && prevArr.length && curLf > 0 && prevLf > 0) {
+        const curMean = curArr.reduce((a, b) => a + b, 0) / curArr.length;
+        const prevMean = prevArr.reduce((a, b) => a + b, 0) / prevArr.length;
+        const curNorm = curMean / curLf;
+        const prevNorm = prevMean / prevLf;
+        icsaNormYoy = Number((((curNorm / prevNorm) - 1) * 100).toFixed(2));
+        icsaNormDate = icsaFullObs[0].date;
+      }
+    }
+
+    // 4) INDPRO 3M 年化動能
+    let indpro3mAnn = null, indpro3mDate = null;
+    if (indproFullObs.length >= 4) {
+      const sorted = [...indproFullObs].sort((a, b) => a.date.localeCompare(b.date));
+      const cur = sorted[sorted.length - 1];
+      const p3 = sorted[sorted.length - 4];
+      if (p3.value > 0) {
+        indpro3mAnn = Number((((cur.value / p3.value) ** 4 - 1) * 100).toFixed(2));
+        indpro3mDate = cur.date;
+      }
+    }
+
+    // 5) PERMIT YoY%
+    let permitYoy = null, permitDate = null;
+    if (permitObs.length >= 13) {
+      const pYoy = calcStrictYoYSeries(permitObs);
+      if (pYoy.length) {
+        permitYoy = pYoy[pYoy.length - 1].value;
+        permitDate = pYoy[pYoy.length - 1].date;
+      }
+    }
+
+    // 6) BAA10Y 水準分位（以近 5 年樣本滾動）與 3M 走闊速度
+    let baaVal = null, baaDate = null, baaDelta3m = null, baaPct = null;
+    if (baaObs.length >= 65) {
+      baaVal = Number(baaObs[0].value.toFixed(2));
+      baaDate = baaObs[0].date;
+      const baa3m = baaObs[Math.min(63, baaObs.length - 1)].value;
+      baaDelta3m = Number((baaVal - baa3m).toFixed(2));
+      const vals = baaObs.map(o => o.value);
+      baaPct = Number(((vals.filter(v => v <= baaVal).length / vals.length) * 100).toFixed(1));
+    }
+
+    // 7) NFCI
+    const nfciVal = nfciObs.length ? Number(nfciObs[0].value.toFixed(3)) : null;
+    const nfciDate = nfciObs.length ? nfciObs[0].date : null;
+
+    // 8) SPY 200 日均線趨勢閘門與因子主導
+    let spyClose = null, spySma200 = null, belowSma200 = false;
+    try {
+      const spyHist = await fetchYahooAdjHistory('SPY');
+      if (spyHist.length >= 200) {
+        const sortedSpy = [...spyHist].sort((a, b) => a.date.localeCompare(b.date));
+        spyClose = Number(sortedSpy[sortedSpy.length - 1].close.toFixed(2));
+        const tail200 = sortedSpy.slice(-200).map(r => r.close);
+        spySma200 = Number((tail200.reduce((a, b) => a + b, 0) / 200).toFixed(2));
+        belowSma200 = spyClose < spySma200;
+      }
+    } catch (err) {
+      warnings.push(`recession:SPY200: ${err.message || err}`);
+    }
+
+    const factorLeader = cycleRotation?.macroClock?.factorLeader || null;
+    const sofrBps = Number.isFinite(Number(liquidityRisk?.sofrIorb?.median5dBps))
+      ? Number(liquidityRisk.sofrIorb.median5dBps)
+      : null;
+
+    recessionRegime = evaluateRecessionRegime({
+      sahm: sahmVal, sahmDate,
+      t10y3m: t10y3mVal, t10y3mDate, invMonths18,
+      icsaNormYoy, icsaNormDate,
+      indpro3mAnn, indpro3mDate,
+      permitYoy, permitDate,
+      baa10y: baaVal, baaDate, baaDelta3m, baaPct,
+      nfci: nfciVal, nfciDate,
+      hySpread: Number.isFinite(Number(hySpread?.value)) ? Number(hySpread.value) : null,
+      stlfsi4: Number.isFinite(Number(indicators.stlfsi4?.value)) ? Number(indicators.stlfsi4.value) : null,
+      sofrIorbBps: sofrBps,
+      spyClose, spySma200, belowSma200,
+      factorLeader,
+      prevRegime: prev?.recessionRegime || null
+    });
+  } catch (err) {
+    warnings.push(`recessionRegime: ${err.message || err}`);
+  }
+
   const mainKeys = ['icsa', 'indpro', 'rsafs', 'unrate', 't10y2y', 'stlfsi4', 'vix', 'fwdpe'];
   const okCount = mainKeys.filter(k => indicators[k]?.status === 'ok').length;
 
@@ -1425,6 +1774,7 @@ async function main() {
     publicDataOnly: true,
     indicators,
     liquidityRisk,
+    recessionRegime,
     cycleRotation,
     tacticalMonitor,
     fxUsdTwd,
